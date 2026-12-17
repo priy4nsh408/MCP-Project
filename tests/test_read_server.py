@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
 from servers.read_server import (
     get_account,
@@ -43,7 +44,7 @@ def test_transaction_summary_totals_amounts_inclusive_date_range() -> None:
 
 
 def test_read_server_translates_missing_records() -> None:
-    with pytest.raises(ValueError, match="ACCOUNT_NOT_FOUND"):
+    with pytest.raises(ToolError, match="ACCOUNT_NOT_FOUND"):
         get_account(999999)
 
 

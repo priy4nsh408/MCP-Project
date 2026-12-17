@@ -32,3 +32,6 @@ class ConfirmationRequiredError(BankingError):
 
 class DatabaseError(BankingError):
     code = "DATABASE_ERROR"
+
+class InsufficientFundsError(BankingError):
+    code = "INSUFFICIENT_FUNDS"

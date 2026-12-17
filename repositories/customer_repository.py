@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database.models import Customer
@@ -19,9 +19,15 @@ class CustomerRepository:
     ) -> list[Customer]:
         statement = select(Customer).order_by(Customer.customer_id)
         if name:
-            statement = statement.where(Customer.customer_name.ilike(f"%{name}%"))
+            # Escape LIKE wildcards so "%" or "_" in a name match literally.
+            escaped = (
+                name.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            )
+            statement = statement.where(
+                Customer.customer_name.ilike(f"%{escaped}%", escape="\\")
+            )
         if branch:
-            statement = statement.where(Customer.branch == branch)
+            statement = statement.where(func.lower(Customer.branch) == branch.lower())
         if limit is not None:
             statement = statement.limit(limit)
         return list(self.session.scalars(statement))

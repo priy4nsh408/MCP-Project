@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 from sqlalchemy import delete
 
-from .connection import create_schema, session_factory
+from .connection import create_schema, session_factory, sync_sequences
 from .models import Account, Customer, Transaction
 
 
@@ -116,6 +116,7 @@ def import_workbook(workbook_path: Path) -> tuple[int, int, int]:
             for _, row in transactions.iterrows()
         )
 
+    sync_sequences()
     return len(customers), len(accounts), len(transactions)
 
 

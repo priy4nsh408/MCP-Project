@@ -5,8 +5,9 @@ from repositories.customer_repository import CustomerRepository
 from repositories.transaction_repository import TransactionRepository
 
 from .dtos import CustomerSummary
-from .errors import CustomerNotFoundError, ValidationError
+from .errors import CustomerNotFoundError
 from .totals import summarize_transactions
+from .validation import clean_filter, validate_pagination
 
 
 class CustomerService:
@@ -32,15 +33,11 @@ class CustomerService:
         branch: str | None = None,
         limit: int | None = None,
     ):
-        if name is not None and not name.strip():
-            raise ValidationError("customer name must not be blank")
-        if branch is not None and not branch.strip():
-            raise ValidationError("branch must not be blank")
-        self.validate_pagination(limit, 0)
+        name = clean_filter(name, "customer name")
+        branch = clean_filter(branch, "branch")
+        validate_pagination(limit, 0)
         return self.customer_repository.search_customers(
-            name=name.strip() if name else None,
-            branch=branch.strip() if branch else None,
-            limit=limit,
+            name=name, branch=branch, limit=limit
         )
 
     def find_customers_by_name(self, name: str):
@@ -50,15 +47,12 @@ class CustomerService:
         self, customer_id: int, account_type: str | None = None, limit: int | None = None
     ):
         self.get_customer(customer_id)
-        self.validate_pagination(limit, 0)
-        if account_type is not None and not account_type.strip():
-            raise ValidationError("account_type must not be blank")
+        validate_pagination(limit, 0)
+        account_type = clean_filter(account_type, "account_type")
         if account_type is None and limit is None:
             return self.account_repository.get_customer_accounts(customer_id)
         return self.account_repository.search_accounts(
-            customer_id=customer_id,
-            account_type=account_type.strip() if account_type else None,
-            limit=limit,
+            customer_id=customer_id, account_type=account_type, limit=limit
         )
 
     def get_customer_summary(self, customer_id: int) -> CustomerSummary:
@@ -77,9 +71,4 @@ class CustomerService:
             transaction_summary=summarize_transactions(transactions),
         )
 
-    @staticmethod
-    def validate_pagination(limit: int | None, offset: int) -> None:
-        if limit is not None and limit <= 0:
-            raise ValidationError("limit must be greater than zero")
-        if offset < 0:
-            raise ValidationError("offset must not be negative")
+    validate_pagination = staticmethod(validate_pagination)

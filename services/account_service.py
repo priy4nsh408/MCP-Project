@@ -6,6 +6,7 @@ from repositories.transaction_repository import TransactionRepository
 from .dtos import AccountSummary
 from .errors import AccountNotFoundError, ValidationError
 from .totals import summarize_transactions, top_debit_categories
+from .validation import clean_filter, normalize_transaction_type, validate_pagination
 
 
 class AccountService:
@@ -32,15 +33,15 @@ class AccountService:
         spending_category: str | None = None,
         payment_channel: str | None = None,
     ):
-        self.validate_pagination(limit, offset)
+        validate_pagination(limit, offset)
         self.get_account(account_id)
         return self.transaction_repository.get_account_transactions(
             account_id,
             limit=limit,
             offset=offset,
-            transaction_type=transaction_type,
-            spending_category=spending_category,
-            payment_channel=payment_channel,
+            transaction_type=normalize_transaction_type(transaction_type),
+            spending_category=clean_filter(spending_category, "spending_category"),
+            payment_channel=clean_filter(payment_channel, "payment_channel"),
         )
 
     def get_account_summary(self, account_id: int) -> AccountSummary:
@@ -74,9 +75,4 @@ class AccountService:
         transactions = self.get_account_transactions(account_id)
         return top_debit_categories(transactions, limit)
 
-    @staticmethod
-    def validate_pagination(limit: int | None, offset: int) -> None:
-        if limit is not None and limit <= 0:
-            raise ValidationError("limit must be greater than zero")
-        if offset < 0:
-            raise ValidationError("offset must not be negative")
+    validate_pagination = staticmethod(validate_pagination)

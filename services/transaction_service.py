@@ -11,6 +11,7 @@ from .errors import (
     TransactionNotFoundError,
     ValidationError,
 )
+from .validation import clean_filter, normalize_transaction_type, validate_pagination
 
 
 class TransactionService:
@@ -41,17 +42,16 @@ class TransactionService:
         spending_category: str | None = None,
         payment_channel: str | None = None,
     ):
-        self._validate_pagination(limit, offset)
+        validate_pagination(limit, offset)
         if self.account_repository.get_account(account_id) is None:
             raise AccountNotFoundError(f"Account {account_id} was not found")
-        self._validate_filters(transaction_type, spending_category, payment_channel)
         return self.transaction_repository.get_account_transactions(
             account_id,
             limit=limit,
             offset=offset,
-            transaction_type=transaction_type,
-            spending_category=spending_category,
-            payment_channel=payment_channel,
+            transaction_type=normalize_transaction_type(transaction_type),
+            spending_category=clean_filter(spending_category, "spending_category"),
+            payment_channel=clean_filter(payment_channel, "payment_channel"),
         )
 
     def get_customer_transactions(
@@ -63,17 +63,16 @@ class TransactionService:
         spending_category: str | None = None,
         payment_channel: str | None = None,
     ):
-        self._validate_pagination(limit, offset)
+        validate_pagination(limit, offset)
         if self.customer_repository.get_customer(customer_id) is None:
             raise CustomerNotFoundError(f"Customer {customer_id} was not found")
-        self._validate_filters(transaction_type, spending_category, payment_channel)
         return self.transaction_repository.get_customer_transactions(
             customer_id,
             limit=limit,
             offset=offset,
-            transaction_type=transaction_type,
-            spending_category=spending_category,
-            payment_channel=payment_channel,
+            transaction_type=normalize_transaction_type(transaction_type),
+            spending_category=clean_filter(spending_category, "spending_category"),
+            payment_channel=clean_filter(payment_channel, "payment_channel"),
         )
 
     def get_transaction_summary(
@@ -84,10 +83,7 @@ class TransactionService:
     ) -> dict:
         if start_date > end_date:
             raise ValidationError("start_date must not be after end_date")
-        if transaction_type is not None:
-            transaction_type = transaction_type.strip().capitalize()
-            if transaction_type not in {"Debit", "Credit"}:
-                raise ValidationError("transaction_type must be Debit or Credit")
+        transaction_type = normalize_transaction_type(transaction_type)
         transactions = self.transaction_repository.get_transactions_by_date_range(
             start_date, end_date, transaction_type=transaction_type
         )
@@ -120,15 +116,3 @@ class TransactionService:
             "total_transaction_amount": total_transaction_amount,
             "by_transaction_type": by_type,
         }
-
-    @staticmethod
-    def _validate_filters(*filters: str | None) -> None:
-        if any(value is not None and not value.strip() for value in filters):
-            raise ValidationError("transaction filters must not be blank")
-
-    @staticmethod
-    def _validate_pagination(limit: int | None, offset: int) -> None:
-        if limit is not None and limit <= 0:
-            raise ValidationError("limit must be greater than zero")
-        if offset < 0:
-            raise ValidationError("offset must not be negative")

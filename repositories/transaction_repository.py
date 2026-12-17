@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database.models import Account, Transaction
@@ -30,10 +30,12 @@ class TransactionRepository:
             statement = statement.where(Transaction.transaction_type == transaction_type)
         if spending_category:
             statement = statement.where(
-                Transaction.spending_category == spending_category
+                func.lower(Transaction.spending_category) == spending_category.lower()
             )
         if payment_channel:
-            statement = statement.where(Transaction.payment_channel == payment_channel)
+            statement = statement.where(
+                func.lower(Transaction.payment_channel) == payment_channel.lower()
+            )
         if limit is not None:
             statement = statement.limit(limit)
         return list(self.session.scalars(statement))
@@ -58,10 +60,12 @@ class TransactionRepository:
             statement = statement.where(Transaction.transaction_type == transaction_type)
         if spending_category:
             statement = statement.where(
-                Transaction.spending_category == spending_category
+                func.lower(Transaction.spending_category) == spending_category.lower()
             )
         if payment_channel:
-            statement = statement.where(Transaction.payment_channel == payment_channel)
+            statement = statement.where(
+                func.lower(Transaction.payment_channel) == payment_channel.lower()
+            )
         if limit is not None:
             statement = statement.limit(limit)
         return list(self.session.scalars(statement))

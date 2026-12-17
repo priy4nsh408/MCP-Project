@@ -104,14 +104,22 @@ python -m servers.read_server
 ```
 
 This command is the server process command an MCP host should launch. The read
-server exposes customer, account, transaction, and summary tools. It does not
-mutate data.
+server exposes customer, account, transaction, and summary tools, all marked
+`readOnlyHint`. It never commits. Text filters (`transaction_type`,
+`spending_category`, `payment_channel`, `account_type`, `branch`) are
+case-insensitive, list tools return at most 500 rows per call (page with
+`offset`), and errors are reported as `CODE: message`.
 
 ## Run the Write Server
 
-Configure the authorization role first. Do not commit real secrets. Every
-write tool call must also include the admin `email` and `password`; these are
-checked against the `Admin_details` table on every request.
+Create an admin first. The password is stored as a salted PBKDF2-SHA256 hash
+in `Admin_details`, never in plain text:
+
+```powershell
+python -m security.create_admin admin@example.com
+```
+
+Then choose the role this server process grants and start it:
 
 ```powershell
 $env:BANKING_WRITE_ROLE="writer"
@@ -119,7 +127,9 @@ python -m servers.write_server
 ```
 
 The write server also uses `stdio`; launch it through an MCP client or host,
-not as an interactive command that receives ordinary text.
+not as an interactive command that receives ordinary text. On start-up it
+re-synchronizes PostgreSQL ID sequences, so databases imported with explicit
+IDs accept new rows.
 
 When using the Ollama agent, set these variables in the same PowerShell window
 before starting the agent. The MCP write subprocess inherits that environment:
@@ -129,20 +139,30 @@ $env:BANKING_WRITE_ROLE="writer"
 python -m llm.ollama_agent
 ```
 
-The current write surface supports creating, updating, and deleting
-transactions. It does not currently expose an account-balance update tool.
+Tools (each has its own closed JSON schema; unknown fields are rejected):
 
-Roles:
+| Tool | Role | Effect on the account balance |
+| --- | --- | --- |
+| `create_transaction` | writer, admin | Credit adds the amount, Debit subtracts it |
+| `update_transaction` | writer, admin | Adjusted by the difference between old and new |
+| `delete_transaction` | admin + `confirmation="CONFIRM_DELETE"` | The transaction's effect is reversed |
 
-- `writer`: create and update transactions
-- `admin`: create, update, and delete transactions
+Every call must include the admin `email` and `password`. Behaviour worth
+knowing:
 
-Deletion requires the exact confirmation value `CONFIRM_DELETE`.
-
-The write authentication query matches `Admin_details.email` and verifies the
-provided password against `Admin_details.password`. Use hashed passwords in
-production and protect the MCP transport; credentials are never written to
-audit logs.
+- The transaction row, the balance change and the audit record commit together
+  or not at all. A change that would make a balance negative fails with
+  `INSUFFICIENT_FUNDS`.
+- Fields sent as `null` to `update_transaction` are left unchanged.
+  `account_id` cannot be changed by an update.
+- Amounts must be positive with at most two decimal places; `transaction_type`
+  accepts any letter case (`debit` → `Debit`).
+- Every failure after a successful login, including a denied role, is written to
+  `audit_logs` with status `FAILED`. Credentials are never logged.
+- Errors come back as `isError` results with `structuredContent.error.code`, one
+  of `VALIDATION_ERROR`, `AUTHENTICATION_FAILED`, `UNAUTHORIZED_OPERATION`,
+  `CONFIRMATION_REQUIRED`, `ACCOUNT_NOT_FOUND`, `TRANSACTION_NOT_FOUND`,
+  `INSUFFICIENT_FUNDS` or `DATABASE_ERROR`.
 
 ## Run the Dual Client Demo
 
@@ -192,6 +212,8 @@ The tests cover:
 - Service summaries and validation
 - FastMCP tool registration and read errors
 - Low-level write authentication, authorization, confirmation, rollback, and audit logging
+- Balance consistency, argument validation and hashed admin passwords
+- PostgreSQL sequence repair (set `TEST_POSTGRES_URL` to a throwaway database)
 - Dual-server MCP client discovery and calls
 
 ## Database Model

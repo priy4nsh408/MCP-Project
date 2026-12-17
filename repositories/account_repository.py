@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from database.models import Account
@@ -29,7 +29,9 @@ class AccountRepository:
         if customer_id is not None:
             statement = statement.where(Account.customer_id == customer_id)
         if account_type:
-            statement = statement.where(Account.account_type == account_type)
+            statement = statement.where(
+                func.lower(Account.account_type) == account_type.lower()
+            )
         if limit is not None:
             statement = statement.limit(limit)
         return list(self.session.scalars(statement))
