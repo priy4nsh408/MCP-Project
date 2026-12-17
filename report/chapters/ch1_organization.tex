@@ -1,0 +1,69 @@
+\chapter{Profile of the Organization}
+\label{ch:org}
+
+\ph{Provide a brief introduction to the organization: its headquarters, founding year and background,
+and its core mission. Two or three sentences are enough.} The internship described in this report was
+carried out at \OrgName, \ph{City}, within its \ph{name of the team or business unit} team, which works on
+applying large language models (LLMs) to enterprise data and workflows. Facts about the organization in
+this chapter must come from the organization's own public material or from your mentor; do not include
+confidential figures without written permission.
+
+\section{Organizational Structure}
+\ph{Describe the hierarchy and functional divisions, for example Research \& Development, Product
+Engineering, Data Platform, Quality Assurance, Security and Customer Success, and show where the
+internship team sits.} Figure~\ref{fig:orgchart} gives a template; replace the boxes with the real
+units and reporting lines, or delete it if the organization does not permit an organizational chart.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.6cm and 0.35cm,
+  o/.style={blk,minimum width=2.55cm,font=\scriptsize}]
+  \node[blkd,minimum width=4cm] (ceo) {\ph{Chief Executive Officer}};
+  \node[o,below=of ceo,xshift=-4.4cm] (eng) {\ph{Engineering}};
+  \node[o,right=of eng] (prod) {\ph{Product}};
+  \node[o,right=of prod] (data) {\ph{Data \& AI}};
+  \node[o,right=of data] (ops) {\ph{Operations}};
+  \node[o,below=of data,fill=white,draw=rvred,thick] (team) {\ph{AI Integration Team}\\(internship)};
+  \foreach \n in {eng,prod,data,ops}{\draw[arr] (ceo.south) -- ++(0,-0.45) -| (\n.north);}
+  \draw[arr] (data) -- (team);
+\end{tikzpicture}
+\caption{Organizational structure (template --- replace with the real structure).}
+\label{fig:orgchart}
+\end{figure}
+
+\section{Products}
+\ph{List and briefly describe the organization's major software, platform or hardware products,
+with a short summary table or product images where possible.}
+
+\section{Services}
+\ph{Describe the key services offered: for example consulting, system integration, cloud deployment,
+managed AI platforms, maintenance and support.}
+
+\section{Business Partners}
+\ph{Mention technology alliances, cloud or model providers, academic collaborations and client sectors,
+respecting confidentiality policies.}
+
+\section{Financials}
+\ph{Give a high-level view of the business model, revenue streams and market position, with a chart if
+public data exists. For a privately held company, describe the revenue model and growth drivers
+qualitatively.}
+
+\section{Manpower}
+\ph{Describe workforce strength, the distribution of engineering talent and the key technical roles in
+the organization or the branch where you interned.}
+
+\section{Societal Concerns}
+\ph{Discuss how the organization's products or initiatives address societal, environmental,
+accessibility or sustainability challenges.} Work of the kind described in this report has a direct
+societal angle: when AI assistants are allowed to act on financial records, errors and abuse affect real
+people. The design choices in Chapter~\ref{ch:tasks} --- least privilege, explicit confirmation for
+destructive operations, complete audit trails and no direct database access for the model --- are
+examples of responsible-AI engineering that protects end customers.
+
+\section{Professional Practices}
+\ph{Confirm or edit the practices below to match what the organization actually follows.} The project
+work itself followed these practices:
+all code was kept in Git with small, descriptive commits on feature branches; every behaviour
+change came with a pytest regression test run before each commit; secrets stayed out of source code,
+passwords were hashed and privileged actions audited; the dataset is synthetic and credentials are never
+logged; and README-level instructions and docstrings document how to operate the system.

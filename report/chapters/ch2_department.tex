@@ -1,0 +1,58 @@
+\chapter{Activities of the Department}
+\label{ch:dept}
+
+The internship was carried out in the \ph{name of the department or business unit} of \OrgName. The
+department builds the integration layer that lets AI assistants work with business systems: it turns
+existing databases and services into \emph{tools} that an LLM can discover and call, and it makes sure
+these tools behave safely when the caller is a probabilistic model rather than a human developer.
+\ph{Adjust this description to match the department's actual charter.}
+
+\section*{Core Technical Responsibilities}
+\begin{itemize}
+  \item \textbf{Tool and connector engineering:} exposing internal data sources through standard
+        protocols such as the Model Context Protocol (MCP), with typed schemas and stable error codes.
+  \item \textbf{LLM orchestration:} building agent loops that pass tool schemas to a model, execute the
+        tool calls it proposes and feed structured results back to it.
+  \item \textbf{Security and governance:} authentication, role-based authorisation, confirmation steps
+        for destructive actions and audit logging of every change an AI-initiated workflow makes.
+  \item \textbf{Quality engineering:} automated tests at repository, service and protocol level, and
+        evaluation of the model's tool-selection behaviour on realistic prompts.
+\end{itemize}
+
+\section*{Day-to-Day Workflow}
+Work was organised in \ph{one-/two-week} iterations. Each iteration began with a planning discussion
+with the mentor, followed by implementation on a feature branch, self-review, test runs and a short demo.
+Figure~\ref{fig:deptflow} summarises this cycle.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.55cm,b/.style={blk,minimum width=2.25cm,font=\scriptsize}]
+  \node[b] (p) {Plan with\\mentor};
+  \node[b,right=of p] (d) {Design\\interfaces};
+  \node[b,right=of d] (i) {Implement on\\branch};
+  \node[b,right=of i] (t) {Test\\(pytest)};
+  \node[b,right=of t] (r) {Review \&\\demo};
+  \draw[arr] (p)--(d); \draw[arr] (d)--(i); \draw[arr] (i)--(t); \draw[arr] (t)--(r);
+  \draw[arr] (r.south) -- ++(0,-0.55) -| node[note,pos=0.25,below]{feedback for next iteration} (p.south);
+\end{tikzpicture}
+\caption{Iterative workflow followed in the department.}
+\label{fig:deptflow}
+\end{figure}
+
+\section*{Tools and Technology Stack}
+The team's stack centres on Python. The MCP Python SDK is used for protocol servers and clients,
+SQLAlchemy and PostgreSQL for transactional data, pytest for testing, Git for version control, and
+locally hosted open-weight models (Mistral-7B through Ollama) for experiments that must not send data to
+external services. \ph{Add any organization-specific platforms, clouds or internal tools.}
+
+\section*{Collaboration with Other Teams}
+The department works with the data-platform team, which owns schemas and data quality; with the security
+team, which reviews authentication and audit design; and with product teams, who define which questions
+and actions an assistant should support. \ph{Edit to reflect the real interfaces.}
+
+\section*{Contribution of This Internship}
+The department needed a reference implementation showing how a sensitive, transactional domain can be
+exposed to an LLM safely. The internship delivered that implementation for a banking dataset: a
+read-only MCP server, a separately authenticated write MCP server, a dual-server client and an
+Ollama-based agent, together with an audit of the servers that found and fixed several defects before
+they reached production use. The remaining chapters describe this work in detail.

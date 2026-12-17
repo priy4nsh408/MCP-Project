@@ -1,0 +1,314 @@
+% =====================================================================
+%  Summer Internship Report -- Secure Read/Write MCP Servers for Banking
+%  Layout follows the RVCE AIML internship report format (2026-27).
+%  Fill every orange <placeholder> (search for \ph{) before submission.
+%  Build:  latexmk -pdf main.tex
+% =====================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+% ---------------------------------------------------------------- packages
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,top=3.1cm,bottom=3.0cm,left=2.6cm,right=2.6cm,
+            headheight=15pt,headsep=0.95cm,footskip=1.35cm]{geometry}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,
+                calc,fit,backgrounds}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{pgfgantt}
+\usepackage{eso-pic}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+
+% ------------------------------------------------------------------ colours
+\definecolor{rvblue}{HTML}{1B4A7A}
+\definecolor{rvlight}{HTML}{CCDDF3}
+\definecolor{rvbox}{HTML}{E1ECF8}
+\definecolor{rvred}{HTML}{C0141C}
+\definecolor{rvcyan}{HTML}{1F7DBF}
+\definecolor{phcolor}{HTML}{C25E00}
+\definecolor{codebg}{HTML}{F5F7FA}
+\definecolor{okgreen}{HTML}{2E7D32}
+
+\hypersetup{colorlinks=true,linkcolor=rvblue,citecolor=rvblue,urlcolor=rvblue}
+
+% ------------------------------------------------------------ project data
+\newcommand{\ph}[1]{\textcolor{phcolor}{$<$#1$>$}}
+\newcommand{\ProjectTitle}{Design and Implementation of Secure Read and Write Model Context Protocol Servers for LLM-Driven Banking Operations}
+\newcommand{\ShortTitle}{Secure Read/Write MCP Servers for Banking}
+\newcommand{\CourseCode}{XX376SI}
+\newcommand{\AcadYear}{2026--27}
+\newcommand{\StudentOne}{\ph{Student Name 1}}
+\newcommand{\StudentTwo}{\ph{Student Name 2}}
+\newcommand{\USNOne}{1RV23AIXXX}
+\newcommand{\USNTwo}{1RV23AIXXX}
+\newcommand{\rupee}{Rs.\,}
+\newcommand{\OrgName}{\ph{Name of the Organization}}
+
+% Logo: put rvce_logo.png in this folder to replace the drawn placeholder.
+\newcommand{\rvlogo}[1]{%
+  \IfFileExists{rvce_logo.png}{\includegraphics[height=#1]{rvce_logo.png}}{%
+    \begin{tikzpicture}
+      \draw[rvblue,line width=1.2pt] (0,0) circle (#1/2);
+      \draw[rvblue,line width=0.5pt] (0,0) circle (#1/2-2.5pt);
+      \node[rvblue,font=\bfseries\large] at (0,0) {RV};
+    \end{tikzpicture}}}
+
+% ----------------------------------------------------------- page framing
+% Blue frame on every body page, between header and footer (as in the template).
+\newif\ifframe
+\frametrue
+\AddToShipoutPictureBG{%
+  \ifframe
+  \AtPageLowerLeft{%
+    \begin{tikzpicture}[remember picture,overlay]
+      \draw[rvblue,line width=1.1pt]
+        ($(current page.north west)+(2.3cm,-2.75cm)$) rectangle
+        ($(current page.south east)+(-2.3cm,2.4cm)$);
+    \end{tikzpicture}}%
+  \fi}
+
+\renewcommand{\headrulewidth}{0pt}
+% Separate named styles: applying one must not overwrite the other's fields.
+\fancypagestyle{body}{%
+  \fancyhf{}%
+  \fancyhead[L]{\scriptsize\ShortTitle}\fancyhead[R]{\scriptsize\AcadYear}%
+  \fancyfoot[L]{\small Dept.\ of AIML}\fancyfoot[R]{\small\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyhead[L]{\scriptsize\ShortTitle}\fancyhead[R]{\scriptsize\AcadYear}%
+  \fancyfoot[L]{\small Dept.\ of AIML}\fancyfoot[R]{\small\thepage}%
+  \renewcommand{\headrulewidth}{0pt}}
+\fancypagestyle{front}{\fancyhf{}\fancyfoot[C]{\small(\thepage)}\renewcommand{\headrulewidth}{0pt}}
+
+% ------------------------------------------------------------ headings
+\titleformat{\chapter}[display]
+  {\centering\bfseries\color{rvblue}}
+  {\huge\chaptertitlename\ \thechapter}{12pt}{\Huge}
+\titlespacing*{\chapter}{0pt}{-18pt}{20pt}
+\titleformat{\section}{\Large\bfseries\color{rvblue}}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries\color{rvblue}}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalsize\bfseries\color{rvblue}}{\thesubsubsection}{1em}{}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{1}
+
+\newcommand{\frontheading}[1]{%
+  \begin{center}{\color{rvblue}\bfseries\fontsize{24}{30}\selectfont #1}\end{center}
+  \vspace{14pt}}
+
+% ------------------------------------------------------------ TOC style
+\renewcommand{\cfttoctitlefont}{\hfill\color{rvblue}\bfseries\Huge}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand{\cftchapfont}{\bfseries\color{rvblue}}
+\renewcommand{\cftsecfont}{\color{rvblue}}
+\renewcommand{\cftsubsecfont}{\color{rvblue}}
+\renewcommand{\cftchappagefont}{\bfseries}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}}
+\setlength{\cftbeforechapskip}{5pt}
+\setlength{\cftbeforetoctitleskip}{0pt}\setlength{\cftaftertoctitleskip}{12pt}
+\renewcommand{\cftloftitlefont}{\Large\bfseries\color{rvblue}}
+\renewcommand{\cftlottitlefont}{\Large\bfseries\color{rvblue}}
+\renewcommand{\cftfigfont}{\color{rvblue}}
+\renewcommand{\cfttabfont}{\color{rvblue}}
+
+% ------------------------------------------------------------ misc style
+\setstretch{1.15}
+\setlength{\emergencystretch}{3em}
+% Let long identifiers such as get\_customer\_transactions break after "_".
+\AtBeginDocument{\let\origus\_\renewcommand{\_}{\origus\allowbreak}}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\setlist{itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\renewcommand{\arraystretch}{1.2}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\lstdefinestyle{py}{
+  language=Python, basicstyle=\ttfamily\scriptsize, backgroundcolor=\color{codebg},
+  keywordstyle=\color{rvblue}\bfseries, commentstyle=\color{gray}\itshape,
+  stringstyle=\color{rvred}, numbers=left, numberstyle=\tiny\color{gray},
+  frame=single, rulecolor=\color{rvblue!40}, breaklines=true, showstringspaces=false,
+  tabsize=4, xleftmargin=1.5em, framexleftmargin=1.5em, captionpos=b,
+  morekeywords={async,await,self}}
+\lstdefinestyle{json}{
+  basicstyle=\ttfamily\scriptsize, backgroundcolor=\color{codebg}, frame=single,
+  rulecolor=\color{rvblue!40}, breaklines=true, showstringspaces=false,
+  stringstyle=\color{rvred}, captionpos=b}
+\lstset{style=py}
+\renewcommand{\lstlistingname}{Listing}
+\renewcommand{\topfraction}{0.85}\renewcommand{\bottomfraction}{0.7}
+\renewcommand{\textfraction}{0.12}\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}\setcounter{totalnumber}{5}
+
+% TikZ styles shared by all diagrams
+\tikzset{
+  blk/.style={draw=rvblue,fill=rvbox,rounded corners=3pt,align=center,
+              font=\small,minimum height=1cm,inner sep=4pt},
+  blkd/.style={blk,fill=rvblue,text=white},
+  note/.style={font=\scriptsize,align=center,text=black!70},
+  arr/.style={-{Latex[length=2.2mm]},draw=rvblue,thick},
+  darr/.style={{Latex[length=2.2mm]}-{Latex[length=2.2mm]},draw=rvblue,thick},
+}
+
+% =====================================================================
+\begin{document}
+
+% ------------------------------------------------------------ cover page
+\framefalse
+\thispagestyle{empty}
+\pagecolor{rvlight}
+\begin{tikzpicture}[remember picture,overlay]
+  \draw[rvblue,line width=2pt]
+    ($(current page.north west)+(2.0cm,-2.0cm)$) rectangle
+    ($(current page.south east)+(-2.0cm,2.0cm)$);
+  \draw[rvblue,line width=0.6pt]
+    ($(current page.north west)+(2.25cm,-2.25cm)$) rectangle
+    ($(current page.south east)+(-2.25cm,2.25cm)$);
+\end{tikzpicture}
+\begin{center}
+\vspace*{-1.2cm}
+\begin{minipage}{0.56\textwidth}
+  \rvlogo{1.6cm}\hspace{4pt}%
+  \parbox[b]{5.2cm}{\small\color{rvblue}\textbf{RV College of Engineering}\\
+  \tiny Mysore Road, RV Vidyaniketan Post,\\ Bengaluru -- 560059, Karnataka, India}
+\end{minipage}\hfill
+\begin{minipage}{0.4\textwidth}\raggedleft
+  {\large\itshape\color{rvblue} Go, change the world}
+\end{minipage}
+
+\vspace{1.0cm}
+{\fontsize{20}{24}\selectfont\bfseries RV COLLEGE OF ENGINEERING\textsuperscript{\textregistered}}\\[4pt]
+{\small Bengaluru -- 560059}\\[8pt]
+{\large\bfseries DEPARTMENT OF ARTIFICIAL INTELLIGENCE AND\\ MACHINE LEARNING}
+
+\vspace{0.9cm}
+{\Large\bfseries SUMMER INTERNSHIP REPORT}\\[6pt]
+on\\[6pt]
+{\Large\bfseries ``\ProjectTitle''}\\[8pt]
+{\large\bfseries (\CourseCode)}
+
+\vspace{0.9cm}
+{\large\bfseries Submitted by}\\[8pt]
+\begin{tabular}{l@{\hspace{2cm}}l}
+\textbf{\StudentOne} & \textbf{\USNOne}\\[2pt]
+\textbf{\StudentTwo} & \textbf{\USNTwo}
+\end{tabular}
+
+\vspace{0.8cm}
+{\itshape Submitted in partial fulfilment of the requirements\\ for the award of the degree of}
+
+\vspace{0.7cm}
+{\Large\bfseries BACHELOR OF ENGINEERING}\\[4pt]
+in\\[4pt]
+{\large\bfseries Artificial Intelligence and Machine Learning}
+
+\vspace{1.0cm}
+{\large\bfseries \AcadYear}
+\end{center}
+\newpage
+\nopagecolor
+\thispagestyle{empty}\null
+\newpage
+
+% ------------------------------------------------------- college certificate
+\thispagestyle{empty}
+\begin{center}
+{\color{rvcyan}\fontsize{20}{24}\selectfont\bfseries RV COLLEGE OF ENGINEERING\textsuperscript{\textregistered}}\\[4pt]
+{\color{rvcyan}\small\bfseries (Autonomous Institution Affiliated to Visvesvaraya Technological University, Belagavi)}\\[12pt]
+{\color{rvred}\large\bfseries DEPARTMENT OF ARTIFICIAL INTELLIGENCE AND MACHINE LEARNING}\\[6pt]
+{\color{rvcyan}\bfseries Bengaluru -- 560059}\\[10pt]
+\rvlogo{2.1cm}\\[6pt]
+{\color{rvblue}\LARGE\bfseries\underline{CERTIFICATE}}
+\end{center}
+\vspace{4pt}
+{\setstretch{1.25}
+Certified that the internship work titled {\color{rvred}\bfseries ``\ProjectTitle''} carried out by
+{\color{rvred}\bfseries \StudentOne\ (USN: \USNOne)} and {\color{rvred}\bfseries \StudentTwo\ (USN: \USNTwo)},
+bonafide students, is submitted in partial fulfilment for the award of Bachelor of Engineering in
+{\color{rvred}\bfseries Artificial Intelligence and Machine Learning} of RV College of
+Engineering\textsuperscript{\textregistered}, Bengaluru, affiliated to Visvesvaraya Technological
+University, Belagavi, during the year \textbf{\AcadYear}. It is certified that all corrections/suggestions
+indicated for internal assessment have been incorporated in the report deposited in the departmental
+library. The internship report has been approved as it satisfies the academic requirements in respect
+of internship work prescribed for the said degree.\par}
+
+\vspace{0.6cm}
+\textbf{Evaluation Committee Member/s}\\
+{\scriptsize\bfseries (Name, Signature)}\\[10pt]
+\begin{tabular}{@{}p{0.5\textwidth}@{}p{0.45\textwidth}@{}}
+1. & \centering Head of the Department \tabularnewline[4pt]
+   & \centering\color{rvred}\bfseries Department of AIML \tabularnewline[2pt]
+2. & \centering RV College of Engineering
+\end{tabular}
+
+\vspace{0.6cm}
+\begin{tabular}{@{}p{0.5\textwidth}@{}p{0.45\textwidth}@{}}
+\textbf{Name of the External Examiners} & \textbf{Signature with Date}\\[18pt]
+1.\ \rule{4.2cm}{0.4pt} & \rule{4.2cm}{0.4pt}\\[22pt]
+2.\ \rule{4.2cm}{0.4pt} & \rule{4.2cm}{0.4pt}
+\end{tabular}
+\newpage
+
+% ----------------------------------------------------------- front matter
+\pagenumbering{roman}
+\pagestyle{front}
+
+\begin{center}
+{\color{rvblue}\bfseries\fontsize{24}{30}\selectfont CERTIFICATE FROM\\ INDUSTRY/ORGANIZATION}\\[18pt]
+\ph{Insert the certificate of Student 1 here (full page)}
+\end{center}
+\addcontentsline{toc}{chapter}{Certificate from Industry/Organization}
+\newpage
+\begin{center}
+{\color{rvblue}\bfseries\fontsize{24}{30}\selectfont CERTIFICATE FROM\\ INDUSTRY/ORGANIZATION}\\[18pt]
+\ph{Insert the certificate of Student 2 here (full page)}
+\end{center}
+\newpage
+
+\frametrue
+\input{chapters/front}
+
+% ------------------------------------------------------------ contents
+\renewcommand{\contentsname}{Contents}
+\tableofcontents
+\newpage
+
+\frontheading{LIST OF FIGURES AND TABLES}
+\addcontentsline{toc}{chapter}{List of Figures and Tables}
+\makeatletter
+{\Large\bfseries\color{rvblue}List of Figures}\par\vspace{4pt}
+{\small\setstretch{1.0}\@starttoc{lof}}
+\vspace{12pt}
+{\Large\bfseries\color{rvblue}List of Tables}\par\vspace{4pt}
+{\small\setstretch{1.0}\@starttoc{lot}}
+\makeatother
+\newpage
+
+% ------------------------------------------------------------ main matter
+\pagenumbering{arabic}
+\pagestyle{body}
+\input{chapters/ch1_organization}
+\input{chapters/ch2_department}
+\input{chapters/ch3_tasks}
+\input{chapters/ch4_reflections}
+\input{chapters/references}
+\input{chapters/appendix}
+
+\end{document}

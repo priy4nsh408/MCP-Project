@@ -1,0 +1,134 @@
+\clearpage
+\phantomsection
+\addcontentsline{toc}{chapter}{Appendix}
+\frontheading{APPENDIX}
+
+\section*{Appendix A: Weekly Internship Activity Log}
+\begin{table}[H]
+\centering
+\caption{Weekly internship activity log (fill in the dates and obtain sign-off).}
+\label{tab:weeklog}
+{\small
+\begin{tabularx}{\textwidth}{@{}c L{2.6cm} Y L{2.1cm}@{}}
+\toprule
+\textbf{Week} & \textbf{Date Range} & \textbf{Key Tasks / Milestones} & \textbf{Mentor Sign-off}\\
+\midrule
+1 & \ph{DD/MM -- DD/MM} & Onboarding; MCP specification and SDK study; environment setup & \\
+2 & \ph{DD/MM -- DD/MM} & Literature survey; dataset exploration; schema design & \\
+3 & \ph{DD/MM -- DD/MM} & Excel-to-PostgreSQL import; repository layer & \\
+4 & \ph{DD/MM -- DD/MM} & Service layer and domain errors; Phase-1 review & \\
+5 & \ph{DD/MM -- DD/MM} & Read server and dual-server client & \\
+6 & \ph{DD/MM -- DD/MM} & Write server, authentication, RBAC, audit logging & \\
+7 & \ph{DD/MM -- DD/MM} & Ollama agent; PostgreSQL validation; defect fixing & \\
+8 & \ph{DD/MM -- DD/MM} & Regression tests, benchmarks, documentation; Phase-2 review & \\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\section*{Appendix B: Setup and Operation}
+The commands below set up the project on a new machine (PowerShell syntax as in the project README;
+use \texttt{export} on Linux and macOS).
+\begin{lstlisting}[language=bash,caption={Installing, importing data, creating an admin and running the servers.},label={lst:setup}]
+python -m pip install -r requirements.txt
+copy .env.example .env               # then fill in the PostgreSQL settings
+python -m database.initialize        # 50 customers, 75 accounts, 4500 transactions
+python -m security.create_admin admin@example.com   # prompts for a password
+$env:BANKING_WRITE_ROLE="writer"     # or "admin" to allow deletion
+python -m clients.dual_client        # starts both servers and calls one tool
+python -m llm.ollama_agent           # needs: ollama serve; ollama pull mistral:latest
+pytest -q                            # 57 passed, 1 skipped (PostgreSQL-only test)
+\end{lstlisting}
+
+To register the servers with an MCP host such as Claude Desktop, add entries that launch the modules
+over stdio (Listing~\ref{lst:hostcfg}); the host then discovers the tools automatically.
+
+\begin{lstlisting}[style=json,caption={Example MCP host configuration.},label={lst:hostcfg}]
+{
+  "mcpServers": {
+    "banking-read":  { "command": "python", "args": ["-m", "servers.read_server"],
+                       "cwd": "C:/path/to/MCP-Project" },
+    "banking-write": { "command": "python", "args": ["-m", "servers.write_server"],
+                       "cwd": "C:/path/to/MCP-Project",
+                       "env": { "BANKING_WRITE_ROLE": "writer" } }
+  }
+}
+\end{lstlisting}
+
+\section*{Appendix C: Error Codes}
+\begin{table}[H]
+\centering
+\caption{Error codes returned by the servers.}
+\label{tab:errors}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{5.0cm} L{1.4cm} Y@{}}
+\toprule
+\textbf{Code} & \textbf{Server} & \textbf{Meaning}\\
+\midrule
+\texttt{VALIDATION\_ERROR} & both & Missing, malformed or out-of-range argument; unknown tool\\
+\texttt{CUSTOMER\_NOT\_FOUND} & read & No customer with that ID\\
+\texttt{ACCOUNT\_NOT\_FOUND} & both & No account with that ID\\
+\texttt{TRANSACTION\_NOT\_FOUND} & write & No transaction with that ID\\
+\texttt{AUTHENTICATION\_FAILED} & write & Bad or missing credentials, admin table absent, role not configured\\
+\texttt{UNAUTHORIZED\_OPERATION} & write & Role may not perform this operation (e.g.\ writer deleting)\\
+\texttt{CONFIRMATION\_REQUIRED} & write & Delete without \texttt{confirmation="CONFIRM\_DELETE"}\\
+\texttt{INSUFFICIENT\_FUNDS} & write & The change would make the account balance negative\\
+\texttt{DATABASE\_ERROR} & both & Unexpected database failure (details only in server logs)\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\section*{Appendix D: Key Code Excerpts}
+Listing~\ref{lst:seq} shows the sequence repair that fixed defect~1, and Listing~\ref{lst:balance}
+the balance helpers used by all write operations.
+
+\begin{lstlisting}[caption={PostgreSQL sequence synchronisation (\texttt{database/connection.py}).},label={lst:seq}]
+def sync_sequences(target=None):
+    """Move PostgreSQL ID sequences past the highest existing primary key."""
+    target = target or engine
+    if target.dialect.name != "postgresql":
+        return
+    with target.begin() as connection:
+        for table, column in _SERIAL_KEYS:
+            sequence = connection.execute(
+                text("SELECT pg_get_serial_sequence(:table, :column)"),
+                {"table": table, "column": column}).scalar()
+            if sequence is None:
+                continue
+            connection.execute(text(
+                f'SELECT setval(:sequence, COALESCE((SELECT MAX("{column}") '
+                f'FROM "{table}"), 0) + 1, false)'), {"sequence": sequence})
+\end{lstlisting}
+
+\begin{lstlisting}[caption={Balance helpers (\texttt{services/write\_service.py}).},label={lst:balance}]
+@staticmethod
+def _effect(transaction_type, amount):
+    """Signed change a transaction makes to its account balance."""
+    return amount if transaction_type == "Credit" else -amount
+
+@staticmethod
+def _apply_balance(account, delta):
+    new_balance = account.account_balance + delta
+    if new_balance < 0:
+        raise InsufficientFundsError(
+            f"Account {account.account_id} balance "
+            f"{format(account.account_balance, 'f')} cannot cover this change "
+            f"of {format(delta, 'f')}")
+    account.account_balance = new_balance
+\end{lstlisting}
+
+Listing~\ref{lst:schema} shows the closed input schema that the write server publishes for
+\texttt{delete\_transaction}, as returned by \texttt{tools/list}.
+
+\begin{lstlisting}[style=json,caption={Published input schema of \texttt{delete\_transaction} (descriptions shortened).},label={lst:schema}]
+{
+  "type": "object",
+  "properties": {
+    "transaction_id": {"type": "integer", "minimum": 1},
+    "confirmation":   {"type": "string", "description": "Must be exactly CONFIRM_DELETE."},
+    "email":          {"type": "string", "format": "email"},
+    "password":       {"type": "string", "format": "password"}
+  },
+  "required": ["transaction_id", "confirmation", "email", "password"],
+  "additionalProperties": false
+}
+\end{lstlisting}

@@ -1,0 +1,156 @@
+\section{Literature Survey}
+\label{sec:lit}
+The survey covered 24 sources in four themes: (i) the Model Context Protocol and its foundations,
+(ii) tool-using and agentic language models, (iii) security of LLM-integrated applications, and
+(iv) classical principles of secure, transactional system design that the servers rely on.
+
+\subsection{Detailed Review of Existing Literature}
+
+\subsubsection*{Theme 1: The Model Context Protocol}
+\begin{itemize}
+  \item \textbf{Study on an open protocol for AI--data integration~\cite{anthropic2024mcp}:} Anthropic
+  (2024) introduced MCP as an open standard that replaces one-off connectors between AI assistants and
+  data sources with a single client--server protocol. The announcement shipped reference servers and SDKs
+  but did not prescribe how a server should separate safe and unsafe operations --- the gap this
+  internship addresses for a banking domain.
+  \item \textbf{Study on the MCP specification~\cite{mcpspec2025}:} The 2025-06-18 specification defines
+  hosts, clients and servers; the server primitives \emph{tools}, \emph{resources} and \emph{prompts}; a
+  capability-negotiating \texttt{initialize} lifecycle; the stdio and Streamable HTTP transports; tool
+  annotations such as \texttt{readOnlyHint} and \texttt{destructiveHint}; and structured tool output.
+  It requires clients to treat annotations as untrusted unless they come from a trusted server, so
+  enforcement must live inside the server itself.
+  \item \textbf{Study on JSON-RPC 2.0~\cite{jsonrpc}:} MCP messages are JSON-RPC 2.0 requests,
+  responses and notifications. The specification's error object (code, message, data) shaped our
+  decision to return stable, machine-readable error codes from every tool.
+  \item \textbf{Study on MCP security and research directions~\cite{hou2025mcp}:} Hou et al.\ (2025)
+  analyse the MCP ecosystem and the lifecycle of an MCP server (creation, operation and update) and
+  catalogue security and privacy risks in each phase, such as name collisions between tools and
+  credential theft. They call for least-privilege server design and auditing, which this
+  project implements.
+\end{itemize}
+
+\subsubsection*{Theme 2: Tool-Using and Agentic Language Models}
+\begin{itemize}
+  \item \textbf{Study on self-taught tool use~\cite{schick2023toolformer}:} Schick et al.\ (2023) trained
+  Toolformer, a 6.7B-parameter model that annotates text with API calls (calculator, QA system, search,
+  translation, calendar) and keeps only calls that reduce perplexity. It improved zero-shot performance
+  substantially, but uses a small, fixed tool set and does not chain calls interactively.
+  \item \textbf{Study on reasoning and acting~\cite{yao2023react}:} Yao et al.\ (2023) proposed ReAct,
+  which interleaves reasoning traces with actions. On ALFWorld and WebShop it outperformed imitation- and
+  reinforcement-learning baselines by 34\% and 10\% absolute success rate. The observe--act loop of our
+  Ollama agent follows this pattern.
+  \item \textbf{Study on API-call generation~\cite{patil2023gorilla}:} Patil et al.\ (2023) fine-tuned
+  LLaMA-7B (Gorilla) on APIBench (TorchHub, TensorHub, HuggingFace) with retriever-aware training. It
+  wrote more accurate API calls than GPT-4 and hallucinated less. Even so, generated arguments can still
+  be wrong, which motivates strict server-side validation.
+  \item \textbf{Study on large-scale tool learning~\cite{qin2024toolllm}:} Qin et al.\ (2024) built
+  ToolBench from 16{,}464 real REST APIs across 49 categories and proposed a depth-first-search decision
+  tree for multi-step planning (ToolLLaMA). Failure analysis showed many errors caused by malformed
+  arguments.
+  \item \textbf{Study on augmented language models~\cite{mialon2023alm}:} Mialon et al.\ (2023) surveyed
+  models augmented with reasoning and tools and argued that delegating precise operations (arithmetic,
+  retrieval, actions) to external modules is more reliable than relying on parametric knowledge --- the
+  reason our balance and summary arithmetic happens in Python \texttt{Decimal}, not in the model.
+  \item \textbf{Study on LLM-based autonomous agents~\cite{wang2024agents}:} Wang et al.\ (2024) organised
+  agent design into profile, memory, planning and action modules. Our system keeps the action module
+  narrow and typed.
+  \item \textbf{Study on agent benchmarks~\cite{liu2024agentbench}:} Liu et al.\ (2024) evaluated LLMs in
+  eight interactive environments (AgentBench) and found a large gap between commercial and open-weight
+  models, with failures in long-horizon reasoning and instruction following. This is why our agent adds
+  deterministic routing for common requests when it uses the local Mistral-7B model.
+  \item \textbf{Study on chain-of-thought prompting~\cite{wei2022cot}:} Wei et al.\ (2022) showed that
+  step-by-step exemplars greatly improve multi-step reasoning in large models. Small models benefit less,
+  so the agent's system prompt is kept explicit about which tool to call.
+  \item \textbf{Study on retrieval-augmented generation~\cite{lewis2020rag}:} Lewis et al.\ (2020)
+  combined a parametric seq2seq model with a dense Wikipedia index, improving open-domain QA and
+  providing provenance. MCP read tools play the same role for structured data: answers are grounded in
+  retrieved records.
+  \item \textbf{Study on Mistral 7B~\cite{jiang2023mistral}:} Jiang et al.\ (2023) introduced a 7B model
+  with grouped-query and sliding-window attention that outperforms Llama~2~13B on all reported
+  benchmarks. Its size lets it run locally through Ollama, which keeps banking data on-premise.
+  \item \textbf{Study on instruction following~\cite{ouyang2022instructgpt}:} Ouyang et al.\ (2022)
+  showed that RLHF-tuned InstructGPT (1.3B) was preferred by humans over the 175B GPT-3. Instruction
+  tuning makes models follow tool schemas, but it is not a security boundary.
+\end{itemize}
+
+\subsubsection*{Theme 3: Security of LLM-Integrated Applications}
+\begin{itemize}
+  \item \textbf{Study on indirect prompt injection~\cite{greshake2023injection}:} Greshake et al.\ (2023)
+  showed that instructions planted in retrieved content can take over LLM-integrated applications,
+  enabling data theft and unwanted actions. Any text a read tool returns (for example a customer name)
+  could carry such instructions, so write authority must not depend on model behaviour.
+  \item \textbf{Study on the OWASP Top~10 for LLM applications~\cite{owasp2025llm}:} The 2025 list
+  ranks Prompt Injection (LLM01), Sensitive Information Disclosure (LLM02) and Excessive Agency (LLM06)
+  among the main risks. Separating read and write servers, requiring confirmation and auditing writes
+  directly mitigate LLM06.
+\end{itemize}
+
+\subsubsection*{Theme 4: Secure and Transactional System Design}
+\begin{itemize}
+  \item \textbf{Study on protection principles~\cite{saltzer1975protection}:} Saltzer and Schroeder (1975)
+  set out least privilege, fail-safe defaults, complete mediation and separation of privilege. Our write
+  server authenticates every call (complete mediation), denies by default and separates delete rights
+  from create/update rights.
+  \item \textbf{Study on role-based access control~\cite{sandhu1996rbac}:} Sandhu et al.\ (1996) defined
+  the RBAC96 model family. We use a flat RBAC0 model with \texttt{writer} and \texttt{admin} roles.
+  \item \textbf{Study on password-based key derivation~\cite{rfc8018}:} RFC~8018 specifies PBKDF2. Admin
+  passwords are stored as salted PBKDF2-HMAC-SHA256 hashes with 600{,}000 iterations.
+  \item \textbf{Study on authenticator storage~\cite{nist80063b}:} NIST SP~800-63B requires stored secrets
+  to be salted and hashed with a suitable one-way key-derivation function, and verified in constant time.
+  \item \textbf{Study on transaction-oriented recovery~\cite{haerder1983acid}:} Haerder and Reuter (1983)
+  defined the ACID properties. Each write in our system updates the transaction row, the account balance
+  and the audit log atomically.
+  \item \textbf{Study on isolation anomalies~\cite{berenson1995isolation}:} Berenson et al.\ (1995)
+  described lost updates and other anomalies permitted by weak isolation levels. Row locks
+  (\texttt{SELECT \dots{} FOR UPDATE}) on the account prevent lost balance updates under concurrent writes.
+  \item \textbf{Study on enterprise application patterns~\cite{fowler2002poeaa}:} Fowler (2002)
+  catalogued the Repository, Service Layer and Unit of Work patterns, which structure our code.
+\end{itemize}
+
+\textbf{Research gap.} The tool-use literature~\cite{schick2023toolformer,yao2023react,patil2023gorilla,qin2024toolllm}
+concentrates on making models choose and call tools correctly. The security
+literature~\cite{greshake2023injection,owasp2025llm,hou2025mcp} shows that model behaviour cannot be
+trusted. Few published works show, end to end, how to build MCP servers for a transactional domain that
+keep guarantees (read-only enforcement, authentication, authorisation, confirmation, atomicity, balance
+consistency and auditability) in deterministic code and verify them with tests on a production-grade
+database. This internship fills that gap for a banking dataset.
+
+\subsection{Comparative Summary of Literature}
+Table~\ref{tab:lit} compares the reviewed literature.
+
+{\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}c L{2.25cm} L{3.6cm} L{3.4cm} L{3.4cm}@{}}
+\caption{Comparative summary of the reviewed literature.}\label{tab:lit}\\
+\toprule
+\textbf{Ref.} & \textbf{Author \& Year} & \textbf{Method / Model} & \textbf{Key Findings} & \textbf{Limitation / Gap}\\
+\midrule\endfirsthead
+\toprule
+\textbf{Ref.} & \textbf{Author \& Year} & \textbf{Method / Model} & \textbf{Key Findings} & \textbf{Limitation / Gap}\\
+\midrule\endhead
+\bottomrule\endfoot
+\cite{anthropic2024mcp} & Anthropic (2024) & Open client--server protocol for AI tools & One standard replaces bespoke connectors & No guidance on read/write separation\\
+\cite{mcpspec2025} & MCP spec (2025) & JSON-RPC tools, resources, prompts, annotations & Typed schemas and structured output & Annotations are hints, not enforcement\\
+\cite{jsonrpc} & JSON-RPC WG (2010) & Stateless RPC over JSON & Uniform request/response/error & No auth or schema semantics\\
+\cite{hou2025mcp} & Hou et al. (2025) & MCP ecosystem and lifecycle analysis & Risks across creation, operation, update & Few concrete hardened servers\\
+\cite{schick2023toolformer} & Schick et al. (2023) & Self-supervised API-call annotation & Better zero-shot task results & Fixed tools, no chaining\\
+\cite{yao2023react} & Yao et al. (2023) & Interleaved reasoning and acting & +34\%/+10\% on ALFWorld/WebShop & Actions not safety-checked\\
+\cite{patil2023gorilla} & Patil et al. (2023) & Retriever-aware fine-tuned LLaMA-7B & More accurate API calls than GPT-4 & Arguments can still be wrong\\
+\cite{qin2024toolllm} & Qin et al. (2024) & ToolBench, DFSDT, ToolLLaMA & 16{,}464 APIs, better multi-step use & Many malformed-argument failures\\
+\cite{mialon2023alm} & Mialon et al. (2023) & Survey of augmented LMs & Delegate precise work to tools & Little on safety of actions\\
+\cite{wang2024agents} & Wang et al. (2024) & Survey of LLM agents & Profile, memory, planning and action modules & Action safety under-explored\\
+\cite{liu2024agentbench} & Liu et al. (2024) & 8-environment agent benchmark & Open models lag commercial ones & Benchmarks, not system design\\
+\cite{wei2022cot} & Wei et al. (2022) & Chain-of-thought prompting & Large gains in multi-step reasoning & Weak for small models\\
+\cite{lewis2020rag} & Lewis et al. (2020) & Retrieval + seq2seq generation & Grounded, verifiable answers & Unstructured text only\\
+\cite{jiang2023mistral} & Jiang et al. (2023) & 7B model, GQA, sliding window & Beats Llama~2~13B on all benchmarks & Weaker tool use than large models\\
+\cite{ouyang2022instructgpt} & Ouyang et al. (2022) & RLHF instruction tuning & 1.3B preferred over 175B GPT-3 & Not a security control\\
+\cite{greshake2023injection} & Greshake et al. (2023) & Indirect prompt injection attacks & Data theft, unwanted actions & Mitigations left open\\
+\cite{owasp2025llm} & OWASP (2025) & Risk taxonomy for LLM apps & Excessive agency, injection, disclosure & Guidance, not implementation\\
+\cite{saltzer1975protection} & Saltzer \& Schroeder (1975) & Protection design principles & Least privilege, complete mediation & Pre-dates AI agents\\
+\cite{sandhu1996rbac} & Sandhu et al. (1996) & RBAC96 model family & Roles simplify permission management & Needs a trusted identity source\\
+\cite{rfc8018} & Moriarty et al. (2017) & PBKDF2 key derivation & Salted, slow password hashing & Cost must be tuned over time\\
+\cite{nist80063b} & NIST (2017) & Authenticator guidelines & Salted one-way storage of secrets & General, not MCP-specific\\
+\cite{haerder1983acid} & Haerder \& Reuter (1983) & Transaction recovery & ACID properties defined & Application must define units\\
+\cite{berenson1995isolation} & Berenson et al. (1995) & Isolation-level critique & Lost update and other anomalies & Locking left to applications\\
+\cite{fowler2002poeaa} & Fowler (2002) & Enterprise application patterns & Repository, Service Layer, Unit of Work & Not about LLM callers\\
+\end{longtable}}

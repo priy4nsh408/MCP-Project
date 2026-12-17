@@ -1,0 +1,114 @@
+\chapter{Reflections}
+\label{ch:reflections}
+
+\section{Technical Knowledge Acquired}
+The internship moved us from using LLMs through chat interfaces to building the infrastructure that
+lets them act on real systems. The most important lesson was where guarantees belong: the model decides
+\emph{what} to ask for, but deterministic server code decides \emph{whether} it is allowed, valid and
+consistent. Table~\ref{tab:techskills} summarises the technical competencies gained.
+
+\begin{table}[htbp]
+\centering
+\caption{Technical skills and tools acquired during the internship.}
+\label{tab:techskills}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{3.4cm} L{4.2cm} Y@{}}
+\toprule
+\textbf{Domain / Category} & \textbf{Tools / Technologies} & \textbf{Practical Application}\\
+\midrule
+Programming & Python 3 (typing, \texttt{asyncio}, \texttt{decimal}, dataclasses) & Server handlers, exact money arithmetic, worker threads\\
+AI integration & MCP SDK (FastMCP, low-level Server, stdio client), Ollama & Tool schemas, annotations, structured output, agent loop\\
+Data engineering & SQLAlchemy 2, PostgreSQL, pandas & ORM models, transactions, row locks, sequences, validated import\\
+Security & PBKDF2, HMAC, RBAC, audit logging & Credential storage, least privilege, non-repudiation\\
+Quality engineering & pytest, fixtures, monkeypatching, benchmarking & Regression tests, protocol-level tests, latency measurement\\
+Tooling & Git, Linux shell, \LaTeX{}/TikZ & Version control, database administration, documentation\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+Specific insights that we will carry forward:
+\begin{itemize}
+  \item \textbf{Test on the production engine.} The most serious defect (failed inserts caused by
+        unsynchronised sequences) was invisible on SQLite. Tests that pass on a substitute database prove
+        less than they appear to.
+  \item \textbf{Design for the caller you actually have.} An LLM sends \texttt{null}, lower-case enum
+        values and floats where a human developer would not. Interfaces built for model callers must be
+        tolerant of harmless variation and strict about everything else.
+  \item \textbf{Annotations describe; code enforces.} MCP hints such as \texttt{readOnlyHint} help hosts
+        build good user experiences, but security comes from process separation, authentication and
+        validation.
+  \item \textbf{Invariants need one owner.} Moving every mutation through a single helper made atomicity,
+        auditing and balance consistency hold for all three tools at once.
+\end{itemize}
+
+\section{Soft Skills Acquired}
+Table~\ref{tab:softskills} lists the key non-technical skills we developed and how we applied them, and
+Figure~\ref{fig:skills} shows our self-assessed progression. \ph{Adjust the bar heights to reflect your
+own assessment.}
+
+\begin{table}[htbp]
+\centering
+\caption{Soft skills developed and their practical application.}
+\label{tab:softskills}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{3.9cm} Y@{}}
+\toprule
+\textbf{Soft Skill} & \textbf{How It Was Developed / Applied}\\
+\midrule
+Problem-solving and analytical thinking & Reproducing each defect before fixing it, and isolating causes such as the sequence issue from symptoms such as a generic \texttt{DATABASE\_ERROR}\\
+Technical communication & Writing clear error messages, README instructions, commit messages and this report; explaining design trade-offs to the mentor\\
+Teamwork and collaboration & Dividing the read and write paths between team members while sharing one service layer; reviewing each other's code\\
+Time management and adaptability & Meeting weekly milestones while learning a new protocol and SDK, and changing course when validation found new issues\\
+Professional responsibility & Treating credentials and financial data with care, and preferring a refused request over a silently wrong one\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, width=12cm, height=4.9cm, bar width=11pt, ymin=0, ymax=5.5,
+  ylabel={\color{rvblue}\bfseries Proficiency (1--5)},
+  symbolic x coords={Python,LLM tool use,Databases,Security,Testing,Communication},
+  xtick=data, xticklabel style={font=\scriptsize}, yticklabel style={font=\scriptsize},
+  legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none},
+  ymajorgrids, grid style={dashed,black!15}, axis lines*=left, enlarge x limits=0.1]
+\addplot[fill=rvbox,draw=rvblue] coordinates {(Python,3) (LLM tool use,1.5) (Databases,2.5) (Security,1.5) (Testing,2) (Communication,3)};
+\addplot[fill=rvblue,draw=rvblue] coordinates {(Python,4.5) (LLM tool use,4.3) (Databases,4.2) (Security,3.8) (Testing,4.4) (Communication,4.2)};
+\legend{Before internship, After internship}
+\end{axis}
+\end{tikzpicture}
+\caption{Self-assessed skill progression.}
+\label{fig:skills}
+\end{figure}
+
+\section{Challenges Faced}
+\begin{itemize}
+  \item \textbf{Protocol debugging over stdio.} Because stdout carries JSON-RPC, a single stray
+        \texttt{print} corrupts the session. We learnt to log only to stderr and to test through a real
+        client rather than an interactive terminal.
+  \item \textbf{SDK version drift.} The MCP SDK's v2 line renamed \texttt{FastMCP}; pinning
+        \texttt{mcp>=1.30,<2.0} and documenting why avoided broken installations.
+  \item \textbf{Small-model reliability.} Mistral-7B sometimes described a tool call instead of making
+        it. Deterministic routing for common intents and parsing of textual tool calls made the agent
+        usable without a larger model.
+  \item \textbf{Reconciling data with behaviour.} The supplied balances are not the sum of the supplied
+        transactions, so balance consistency was defined for \emph{changes} made through the server,
+        rather than by recomputing historical balances.
+\end{itemize}
+
+\section{Future Enhancements}
+\begin{itemize}
+  \item Move from stdio to the Streamable HTTP transport with OAuth-based authorisation, so that
+        identity and role come from the caller's token rather than per-call credentials and a process
+        setting.
+  \item Store a per-admin role in \texttt{Admin\_details} and add rate limiting and lock-out after
+        repeated authentication failures.
+  \item Push aggregation for \texttt{transaction\_summary} into SQL (\texttt{GROUP BY}) to cut its
+        latency, and add keyset pagination for very large histories.
+  \item Add a human-in-the-loop approval step for writes above a configurable amount, using MCP
+        elicitation.
+  \item Evaluate several local models on a fixed set of banking prompts to measure tool-selection
+        accuracy.
+\end{itemize}

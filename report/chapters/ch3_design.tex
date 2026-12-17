@@ -1,0 +1,630 @@
+% =====================================================================
+\section{System Architecture and Design}
+\label{sec:arch}
+
+\subsection{Layered Architecture}
+The system is split into layers that each have one responsibility (Figure~\ref{fig:arch}). The LLM is
+\emph{not} part of either server: it sits above an MCP client, proposes tool calls and receives
+structured results. It never sees SQL or database credentials.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[w/.style={blk,minimum width=12cm},h/.style={blk,minimum width=5.6cm}]
+  \node[blkd,minimum width=12cm] (llm) at (0,0) {Mistral-7B via Ollama \quad (proposes tool calls, writes the answer)};
+  \node[w] (agent) at (0,-1.5) {Ollama agent / dual MCP client \quad \texttt{llm/ollama\_agent.py}, \texttt{clients/dual\_client.py}};
+  \node[h] (rs) at (-3.2,-3.45) {\textbf{Read server} (FastMCP)\\8 read-only tools};
+  \node[h] (ws) at (3.2,-3.45) {\textbf{Write server} (low-level Server)\\3 authenticated tools};
+  \node[h,fill=white] (sec) at (3.2,-5.0) {Security: authentication, RBAC,\\confirmation, audit logger};
+  \node[w] (svc) at (0,-6.5) {Services: business rules, validation, domain errors, \texttt{WriteService}};
+  \node[w] (repo) at (0,-7.75) {Repositories: SQLAlchemy queries only};
+  \node[w,fill=white] (db) at (0,-9.0) {PostgreSQL 16: customers, accounts, transactions, audit\_logs, Admin\_details};
+  \draw[darr] (llm)--(agent);
+  \draw[darr] (rs.north |- agent.south) -- node[note,left]{stdio / JSON-RPC} (rs.north);
+  \draw[darr] (ws.north |- agent.south) -- node[note,right]{stdio / JSON-RPC} (ws.north);
+  \draw[arr] (ws)--(sec);
+  \draw[arr] (rs.south) -- (rs.south |- svc.north);
+  \draw[arr] (sec.south) -- (sec.south |- svc.north);
+  \draw[arr] (svc)--(repo); \draw[arr] (repo)--(db);
+  \node[note,text=rvred,anchor=west] at (-3.0,-5.0) {no path to WriteService};
+\end{tikzpicture}
+\caption{Layered architecture of the system.}
+\label{fig:arch}
+\end{figure}
+
+The rules that keep the layers honest are:
+\begin{itemize}
+  \item \textbf{Repositories} contain only data-access code: no business decisions, no MCP types.
+  \item \textbf{Services} contain business rules and raise domain errors (\texttt{BankingError}
+        subclasses with a stable \texttt{code}); they know nothing about the transport.
+  \item \textbf{Servers} translate between MCP and services: they parse arguments, call one service
+        method and convert results to JSON-safe values (money as decimal strings).
+  \item \textbf{The read server has no reference to \texttt{WriteService}}, so no read tool can
+        reach mutation code, whatever the model asks for.
+  \item The two servers run as \textbf{separate operating-system processes}, so the write server can be
+        deployed only where writes are allowed and with its own environment (role, credentials).
+\end{itemize}
+
+\subsection{How MCP Communication Works}
+MCP~\cite{mcpspec2025} uses JSON-RPC~2.0~\cite{jsonrpc} messages. With the \textbf{stdio transport}
+used here, the client starts the server as a child process and exchanges newline-delimited JSON
+messages over the child's standard input and output. For this reason a server must never print to
+stdout: both servers send diagnostics to stderr. Figure~\ref{fig:seq} shows one session.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[font=\scriptsize]
+  \node[blkd,minimum width=2.6cm] (c) at (0,0) {MCP client};
+  \node[blkd,minimum width=2.6cm] (s) at (8,0) {MCP server process};
+  \draw[rvblue!60,dashed] (c.south) -- ++(0,-7.9);
+  \draw[rvblue!60,dashed] (s.south) -- ++(0,-7.9);
+  \newcommand{\msg}[4]{\draw[arr] (#1,#3) -- node[above,font=\scriptsize]{#4} (#2,#3);}
+  \node[note,anchor=west] at (0.2,-0.95) {spawn \texttt{python -m servers.read\_server}};
+  \msg{0}{8}{-1.5}{\texttt{initialize} (protocol version, client capabilities)}
+  \msg{8}{0}{-2.25}{result: server name, version, capabilities \{tools\}}
+  \msg{0}{8}{-3.0}{notification \texttt{notifications/initialized}}
+  \msg{0}{8}{-3.85}{\texttt{tools/list}}
+  \msg{8}{0}{-4.6}{tools[\,name, description, inputSchema, annotations\,]}
+  \msg{0}{8}{-5.45}{\texttt{tools/call} \{name: "get\_account", arguments: \{account\_id: 1\}\}}
+  \draw[blk,fill=white] (8.15,-6.25) rectangle (10.85,-5.55);
+  \node[note,anchor=west] at (8.2,-5.9) {validate$\rightarrow$service$\rightarrow$DB};
+  \msg{8}{0}{-6.55}{result: content (text) + structuredContent, isError=false}
+  \node[note,anchor=west] at (0.2,-7.4) {close stdin $\Rightarrow$ server exits};
+\end{tikzpicture}
+\caption{Message sequence of an MCP session over stdio.}
+\label{fig:seq}
+\end{figure}
+
+Listing~\ref{lst:jsonrpc} shows the shape of one exchange with the read server; the values are those returned for account~2 of the dataset.
+
+\begin{lstlisting}[style=json,caption={A \texttt{tools/call} request and its response (abridged).},label={lst:jsonrpc}]
+--> {"jsonrpc":"2.0","id":3,"method":"tools/call",
+     "params":{"name":"get_account","arguments":{"account_id":2}}}
+<-- {"jsonrpc":"2.0","id":3,"result":{
+       "content":[{"type":"text","text":"{\"account_id\": 2, ...}"}],
+       "structuredContent":{"account_id":2,"customer_id":1,
+                            "account_type":"Salary","account_balance":"20877.53"},
+       "isError":false}}
+\end{lstlisting}
+
+\subsection{Data Model and Dataset}
+The source data is an Excel workbook with three sheets that \texttt{database/initialize.py} imports
+into three PostgreSQL tables in a single database transaction, after checking column names, missing
+values, integer keys and amounts. Table~\ref{tab:dataset} summarises the imported data, and
+Figure~\ref{fig:er} shows the schema.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of the imported banking dataset.}
+\label{tab:dataset}
+\begin{tabularx}{\textwidth}{@{}L{3.2cm} c Y@{}}
+\toprule
+\textbf{Table (sheet)} & \textbf{Rows} & \textbf{Content}\\
+\midrule
+customers (Sheet01) & 50 & 10 branches (Ahmedabad, Bengaluru, Chennai, Delhi, Gurgaon, Hyderabad, Jaipur, Kolkata, Mumbai, Pune), 5 customers each\\
+accounts (Sheet02) & 75 & Current 25, Salary 26, Savings 24; mean balance \rupee118{,}795--130{,}727 by type\\
+transactions (Sheet3) & 4{,}500 & 1 Jan--31 Dec 2025; 3{,}471 debits (\rupee4.33 crore), 1{,}029 credits (\rupee3.87 crore); 9 categories, 5 channels (ATM, Credit Card, Debit Card, Net Banking, UPI)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  eh/.style={draw=rvblue,fill=rvblue,text=white,font=\scriptsize\bfseries,minimum width=#1,minimum height=0.5cm,inner sep=2pt},
+  eb/.style={draw=rvblue,fill=rvbox,font=\scriptsize,align=left,text width=#1,inner xsep=3pt,inner ysep=4pt,anchor=north},
+  rel/.style={draw=rvblue,thick}]
+  \newcommand{\entity}[5]{%
+    \node[eh=#4,anchor=north] (#1h) at #3 {#2};
+    \node[eb=#4-6pt] (#1) at (#1h.south) {\raggedright #5};}
+  \entity{cu}{customers}{(0,0)}{4.0cm}{\underline{customer\_id} INT PK\\customer\_name VARCHAR(200)\\branch VARCHAR(100)}
+  \entity{ac}{accounts}{(5.0,0)}{4.3cm}{\underline{account\_id} INT PK\\customer\_id INT FK\\account\_type CHECK\\account\_balance NUMERIC(15,2) $\geq 0$}
+  \entity{tr}{transactions}{(10.1,0)}{4.5cm}{\underline{transaction\_id} INT PK\\account\_id INT FK\\transaction\_date DATE\\spending\_category, payment\_channel\\transaction\_type CHECK\\transaction\_amount $> 0$}
+  \entity{au}{audit\_logs}{(2.5,-3.3)}{4.2cm}{\underline{id} INT PK, timestamp\\actor\_id, operation\\entity\_type, entity\_id\\old\_value, new\_value (JSON)\\status SUCCESS | FAILED}
+  \entity{ad}{Admin\_details}{(8.0,-3.3)}{4.0cm}{\underline{email} VARCHAR(320) PK\\password (PBKDF2 hash)}
+  \draw[rel] (cuh.east) -- node[above,font=\scriptsize]{1 \hfill N} node[below,font=\tiny]{has} (ach.west);
+  \draw[rel] (ach.east) -- node[above,font=\scriptsize]{1\quad N} node[below,font=\tiny]{has} (trh.west);
+\end{tikzpicture}
+\caption{Database schema. Foreign keys use \texttt{ON DELETE RESTRICT}.}
+\label{fig:er}
+\end{figure}
+
+Database constraints are the last line of defence: \texttt{CHECK} constraints restrict account types,
+transaction types, positive amounts and non-negative balances, and indexes on account, date, type and
+category support the read tools' filters. Money is stored as \texttt{NUMERIC(15,2)}, handled as Python
+\texttt{Decimal} and serialised as decimal \emph{strings} so no binary floating-point rounding reaches
+the client.
+
+% =====================================================================
+\section{Read Server: Design and Working}
+\label{sec:read}
+
+\subsection{Design Choice: FastMCP}
+The read server (\texttt{servers/read\_server.py}) uses the high-level \texttt{FastMCP} API of the MCP
+Python SDK. A tool is an ordinary typed Python function: FastMCP reads the type hints to build the
+JSON input schema, uses the docstring as the description, and wraps the return value both as text
+content and as \texttt{structuredContent}. This keeps eight tools short and readable. The cost is less
+control over error formatting, which we restore with a small decorator.
+
+\subsection{Tools Exposed}
+Table~\ref{tab:readtools} lists the eight tools. All of them are annotated as read-only
+(\texttt{readOnlyHint}), non-destructive and idempotent, so an MCP host can, for example, run them
+without asking the user for approval.
+
+\begin{table}[htbp]
+\centering
+\caption{Tools exposed by the read server.}
+\label{tab:readtools}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{4.0cm} L{4.2cm} Y@{}}
+\toprule
+\textbf{Tool} & \textbf{Arguments} & \textbf{Returns}\\
+\midrule
+\texttt{get\_customer} & \texttt{customer\_id} \emph{or} \texttt{name}, \texttt{branch}, \texttt{limit} & One customer, or matching customers (name is a substring match)\\
+\texttt{get\_customer\_accounts} & \texttt{customer\_id}, \texttt{account\_type}, \texttt{limit} & The customer's accounts with balances\\
+\texttt{get\_account} & \texttt{account\_id} & One account with its balance\\
+\texttt{get\_account\_transactions} & \texttt{account\_id}, \texttt{limit}, \texttt{offset}, type, category, channel & Transactions, oldest first\\
+\texttt{get\_customer\_transactions} & \texttt{customer\_id}, same filters & Transactions across all the customer's accounts\\
+\texttt{transaction\_summary} & \texttt{start\_date}, \texttt{end\_date}, type & Count and totals, split by Debit/Credit\\
+\texttt{get\_account\_summary} & \texttt{account\_id} & Balance, debit/credit totals, average, top-5 categories\\
+\texttt{get\_customer\_summary} & \texttt{customer\_id} & Identity, account count, total balance, activity totals\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\subsection{How a Read Request Is Processed}
+Figure~\ref{fig:readflow} traces a call to \texttt{get\_account\_transactions}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.42cm,b/.style={blk,minimum width=10.5cm,minimum height=0.8cm,font=\scriptsize}]
+  \node[b] (1) {\textbf{1.} FastMCP receives \texttt{tools/call}, validates arguments against the type-hint schema (e.g.\ \texttt{account\_id: int})};
+  \node[b,below=of 1] (2) {\textbf{2.} \texttt{read\_tool} wrapper calls the tool function inside \texttt{try}};
+  \node[b,below=of 2] (3) {\textbf{3.} \texttt{service\_bundle()} opens a new SQLAlchemy session and builds repositories and services};
+  \node[b,below=of 3] (4) {\textbf{4.} \texttt{TransactionService} checks pagination ($1 \le$ limit $\le 500$, offset $\ge 0$), normalises filters, checks the account exists};
+  \node[b,below=of 4] (5) {\textbf{5.} \texttt{TransactionRepository} runs one parameterised, case-insensitive \texttt{SELECT}};
+  \node[b,below=of 5] (6) {\textbf{6.} Rows are converted to dicts (dates ISO-8601, money as strings); the session closes \emph{without commit}};
+  \node[b,below=of 6,fill=white] (7) {\textbf{7.} Result returned as \texttt{structuredContent}; any \texttt{BankingError} becomes \texttt{ToolError("CODE: message")}};
+  \foreach \a/\b in {1/2,2/3,3/4,4/5,5/6,6/7} \draw[arr] (\a)--(\b);
+\end{tikzpicture}
+\caption{Processing of a read request.}
+\label{fig:readflow}
+\end{figure}
+
+Listing~\ref{lst:readtool} shows the decorator that registers every read tool and maps failures to
+stable error codes, together with one tool.
+
+\begin{lstlisting}[caption={Read-tool registration and error mapping (\texttt{servers/read\_server.py}).},label={lst:readtool}]
+READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
+                            idempotentHint=True, openWorldHint=False)
+
+def read_tool(function):
+    """Register a read-only tool and map failures to clean MCP tool errors."""
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+        try:
+            return function(*args, **kwargs)
+        except BankingError as error:
+            raise ToolError(f"{error.code}: {error}") from error
+        except SQLAlchemyError as error:
+            logger.exception("database failure in read tool %s", function.__name__)
+            raise ToolError("DATABASE_ERROR: the banking database is unavailable") from error
+    return mcp.tool(annotations=READ_ONLY)(wrapper)
+
+@read_tool
+def get_account(account_id: int) -> dict[str, Any]:
+    """Return one account by ID, including its current balance. Read-only."""
+    with service_bundle() as (_, account_service, _):
+        return _account_dict(account_service.get_account(account_id))
+\end{lstlisting}
+
+\subsection{Why the Read Server Cannot Change Data}
+Read-only behaviour is enforced in four independent ways, not by the annotation alone:
+(1) the module imports no write code; (2) repositories used by the read path only issue
+\texttt{SELECT} statements; (3) the session opened by \texttt{service\_bundle()} is closed without
+\texttt{commit()}, so even an accidental change would be rolled back; and (4) in deployment the server
+can connect with a PostgreSQL role that only has \texttt{SELECT} privileges.
+
+\subsection{Usability Features for LLM Callers}
+LLMs tend to send ``debit'' instead of ``Debit'', or ``upi'' instead of ``UPI''. Text filters are
+therefore case-insensitive (\texttt{lower(column) = lower(value)}), transaction types are normalised, and
+an invalid type is rejected with a clear message instead of silently returning nothing. Customer-name
+search escapes the SQL \texttt{LIKE} wildcards \texttt{\%} and \texttt{\_}, so a name containing them is
+matched literally. Page size is capped at 500 rows to bound response size and model context usage.
+
+% =====================================================================
+\section{Write Server: Design and Working}
+\label{sec:write}
+
+\subsection{Design Choice: Low-Level Server API}
+The write server (\texttt{servers/write\_server.py}) deliberately uses the SDK's low-level
+\texttt{Server} class. Every step that FastMCP would hide is written out explicitly: the tool list and
+JSON schemas, argument parsing, authentication, dispatch and error formatting. For an endpoint that can
+change financial records, this explicitness makes the code easy to review and audit. The SDK's
+automatic JSON-schema validation is switched off (\texttt{validate\_input=False}) so that \emph{all}
+invalid input, including type errors, is reported with the server's own error codes.
+
+\subsection{Tools and Schemas}
+Each tool has its own \textbf{closed} schema (\texttt{additionalProperties: false}) containing only the
+fields it accepts plus the admin \texttt{email} and \texttt{password} (Table~\ref{tab:writetools}).
+Closed schemas stop a model from passing, for example, an \texttt{account\_id} to
+\texttt{update\_transaction} in the belief that it moves the transaction.
+
+\begin{table}[htbp]
+\centering
+\caption{Tools exposed by the write server.}
+\label{tab:writetools}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{3.3cm} L{4.6cm} L{1.9cm} Y@{}}
+\toprule
+\textbf{Tool} & \textbf{Fields} & \textbf{Roles} & \textbf{Annotations}\\
+\midrule
+\texttt{create\_transaction} & account\_id, date, category, channel, type, amount (all required) & writer, admin & not destructive, not idempotent\\
+\texttt{update\_transaction} & transaction\_id; any of date, category, channel, type, amount & writer, admin & destructive, idempotent\\
+\texttt{delete\_transaction} & transaction\_id, \texttt{confirmation="CONFIRM\_DELETE"} & admin & destructive\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\subsection{How a Write Request Is Processed}
+Figure~\ref{fig:writeflow} shows the pipeline every write call goes through. Each stage can stop the
+request with a specific error code, and nothing is committed unless every stage succeeds.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.32cm,
+  b/.style={blk,minimum width=7.3cm,minimum height=0.72cm,font=\scriptsize},
+  e/.style={draw=rvred,fill=rvred!6,rounded corners=2pt,font=\scriptsize,minimum width=3.6cm,minimum height=0.72cm,align=center}]
+  \node[b] (1) {\textbf{1.} Look up handler by tool name};
+  \node[b,below=of 1] (2) {\textbf{2.} Authenticate email + password (Admin\_details)};
+  \node[b,below=of 2] (3) {\textbf{3.} Parse arguments strictly (int, date, Decimal, text)};
+  \node[b,below=of 3] (4) {\textbf{4.} Authorise role for the operation (RBAC)};
+  \node[b,below=of 4] (5) {\textbf{5.} Validate values; check confirmation for delete};
+  \node[b,below=of 5] (6) {\textbf{6.} \texttt{BEGIN}; lock transaction and account rows};
+  \node[b,below=of 6] (7) {\textbf{7.} Apply change and balance delta; check balance $\ge 0$};
+  \node[b,below=of 7] (8) {\textbf{8.} Write SUCCESS audit row; \texttt{COMMIT}};
+  \node[e,right=0.7cm of 1] (e1) {VALIDATION\_ERROR};
+  \node[e,right=0.7cm of 2] (e2) {AUTHENTICATION\_FAILED};
+  \node[e,right=0.7cm of 3] (e3) {VALIDATION\_ERROR};
+  \node[e,right=0.7cm of 4] (e4) {UNAUTHORIZED\_OPERATION};
+  \node[e,right=0.7cm of 5] (e5) {CONFIRMATION\_REQUIRED};
+  \node[e,right=0.7cm of 6] (e6) {*\_NOT\_FOUND};
+  \node[e,right=0.7cm of 7] (e7) {INSUFFICIENT\_FUNDS};
+  \foreach \a/\b in {1/2,2/3,3/4,4/5,5/6,6/7,7/8} \draw[arr] (\a)--(\b);
+  \foreach \i in {1,...,7} \draw[-{Latex},rvred] (\i)--(e\i);
+  \node[note,text width=3.8cm,below=0.25cm of e7] {failures from stage 3 on:\\ROLLBACK + FAILED audit row};
+\end{tikzpicture}
+\caption{Write request pipeline and the error code each stage can return.}
+\label{fig:writeflow}
+\end{figure}
+
+Listing~\ref{lst:writecall} shows the entry point. The tool name is checked \emph{before}
+authentication, so a misspelt tool name is reported as such rather than as a login failure, and the
+credentials are removed from the argument dictionary immediately so they cannot reach any later code
+path, log or audit record. Database work runs in a worker thread so that the asynchronous server loop
+stays responsive.
+
+\begin{lstlisting}[caption={Entry point of the write server.},label={lst:writecall}]
+@server.call_tool(validate_input=False)
+async def handle_call_tool(name, arguments):
+    arguments = dict(arguments or {})
+    try:
+        handler = _HANDLERS.get(name)
+        if handler is None:
+            raise ValidationError(f"unknown write tool: {name}")
+        principal = authenticate(arguments.pop("email", None),
+                                 arguments.pop("password", None),
+                                 write_service.session_factory)
+        return await asyncio.to_thread(handler, principal, arguments)
+    except BankingError as error:
+        return _error_result(error)          # isError=True + {"error": {code, message}}
+    except Exception:
+        logger.exception("unexpected failure in write tool %s", name)
+        return _error_result(ValidationError("unexpected write request failure"))
+\end{lstlisting}
+
+\subsection{Strict Argument Parsing}
+LLMs often send \texttt{null} for fields they mean to leave unchanged, send numbers as strings, or send
+floating-point amounts. The parser treats \texttt{null} as ``not supplied''; accepts integers, integral
+floats and digit strings for IDs but rejects booleans and fractions; converts amounts through
+\texttt{str()} so that \texttt{10.25} becomes \texttt{Decimal("10.25")} and not its binary
+approximation; and rejects amounts that are non-finite, non-positive, above the column's capacity or
+with more than two decimal places --- they are rejected, not silently rounded.
+
+\subsection{Balance Consistency}
+A banking write is only correct if the account balance moves with it. \texttt{WriteService} computes
+each transaction's signed \emph{effect} (Credit $= +$amount, Debit $= -$amount) and applies the
+difference to the account inside the same database transaction (Table~\ref{tab:balance}).
+
+\begin{table}[htbp]
+\centering
+\caption{Balance rules applied by the write service.}
+\label{tab:balance}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{3.3cm} Y L{3.6cm}@{}}
+\toprule
+\textbf{Operation} & \textbf{Balance change} & \textbf{Example (balance 100.00)}\\
+\midrule
+Create & $+\,\mathrm{effect(new)}$ & Debit 10.25 $\rightarrow$ 89.75\\
+Update & $\mathrm{effect(new)} - \mathrm{effect(old)}$ & Debit 10.25 $\rightarrow$ Credit 10.25: 89.75 $\rightarrow$ 110.25\\
+Delete & $-\,\mathrm{effect(old)}$ & Delete that credit: 110.25 $\rightarrow$ 100.00\\
+Any & Rejected if new balance $< 0$ & Debit 500 $\rightarrow$ \texttt{INSUFFICIENT\_FUNDS}\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+The account and transaction rows are read with \texttt{SELECT \dots{} FOR UPDATE}. On PostgreSQL this
+serialises concurrent writers on the same account and prevents the \emph{lost update}
+anomaly~\cite{berenson1995isolation}; SQLite, used in tests, serialises writers anyway.
+
+\subsection{Atomicity and Auditing}
+All mutations go through one helper, \texttt{WriteService.\_run} (Listing~\ref{lst:run}): it checks
+the role and opens a transaction with \texttt{session\_factory.begin()}. The transaction row, the new
+balance and the SUCCESS audit record are committed together, or the whole transaction is rolled back. On
+any failure after authentication, a FAILED audit row containing the error code is written in a
+\emph{separate} transaction (the original has been rolled back), so denied and failed attempts are kept
+as evidence. Audit rows store old and new values as JSON and never store credentials.
+
+\begin{lstlisting}[caption={The single mutation path of \texttt{WriteService}.},label={lst:run}]
+def _run(self, principal, operation, entity_type, entity_id, mutate):
+    try:
+        require_write_permission(principal, operation)
+        with self.session_factory.begin() as session:   # COMMIT or ROLLBACK
+            return mutate(session)                       # row + balance + SUCCESS audit
+    except BankingError as error:
+        self._record_failure(principal, operation, entity_type, entity_id, error)
+        raise
+    except Exception as error:
+        database_error = DatabaseError(f"{operation} failed")
+        self._record_failure(principal, operation, entity_type, entity_id, database_error)
+        raise database_error from error
+\end{lstlisting}
+
+\subsection{Authentication and Authorisation}
+Every call carries admin credentials, which are verified against the \texttt{Admin\_details} table
+(complete mediation~\cite{saltzer1975protection}). Passwords are stored by the new command
+\texttt{python -m security.create\_admin} as \texttt{pbkdf2\_sha256\$600000\$salt\$hash}
+strings~\cite{rfc8018,nist80063b} and compared in constant time with \texttt{hmac.compare\_digest};
+older plain-text rows are still accepted so that existing databases keep working. The same message,
+``write authentication failed'', is returned for an unknown email and for a wrong password, so callers
+cannot use it to discover valid accounts. The role (\texttt{writer} or \texttt{admin}) is a property of
+the server \emph{process}, set through \texttt{BANKING\_WRITE\_ROLE}; an unknown role is refused. In the
+Ollama agent, credentials are collected from the human with a hidden prompt and inserted by the
+application, so they never pass through the model's context.
+
+% =====================================================================
+\section{Security Model}
+Table~\ref{tab:threats} maps the main threats from the literature to the controls implemented.
+
+\begin{table}[htbp]
+\centering
+\caption{Threats and the controls that address them.}
+\label{tab:threats}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{4.3cm} Y@{}}
+\toprule
+\textbf{Threat} & \textbf{Control in this system}\\
+\midrule
+Model issues a harmful write after prompt injection~\cite{greshake2023injection} & Writes live in a separate server that needs credentials the model never sees; deletion also needs an exact confirmation string\\
+Excessive agency (OWASP LLM06)~\cite{owasp2025llm} & Narrow tools (no arbitrary SQL), role-based permissions, closed schemas, separate processes\\
+Hallucinated or malformed arguments~\cite{qin2024toolllm} & Strict parsing, typed errors, \texttt{null}-as-absent, no silent rounding, account cannot be changed by update\\
+Inconsistent financial state & Atomic row + balance + audit commit; row locks; non-negative balance check in code and database\\
+Credential theft from storage & PBKDF2-SHA256 with salt and 600{,}000 iterations; constant-time comparison\\
+Repudiation (``I never did that'') & Audit row for every success and every post-login failure, with actor, old and new values\\
+Information leakage in errors & Generic auth message; database errors replaced by \texttt{DATABASE\_ERROR}; details only in stderr logs\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+% =====================================================================
+\section{LLM Agent Integration}
+The Ollama agent (\texttt{llm/ollama\_agent.py}) connects the two servers to a locally hosted
+Mistral-7B model~\cite{jiang2023mistral}. It starts both servers, merges their tool lists, sends the
+schemas to the model, executes the tool calls the model proposes on the right server, and returns the
+structured results to the model so it can write the final answer, following the ReAct loop~\cite{yao2023react}
+(Figure~\ref{fig:agent}). Because small local models sometimes describe a tool call in text instead
+of emitting one, the agent also parses textual tool calls and routes common requests (balances,
+summaries, amount corrections) deterministically.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[node distance=0.6cm and 1.0cm,b/.style={blk,minimum width=3.1cm,font=\scriptsize}]
+  \node[b] (u) {User question};
+  \node[b,right=of u] (m) {Mistral-7B\\(tool schemas + chat)};
+  \node[b,right=of m] (a) {Agent executes\\proposed tool call};
+  \node[b,below=1.0cm of a] (s) {Read or write\\MCP server};
+  \node[b,below=1.0cm of m] (r) {Structured result\\back to model};
+  \node[b,below=1.0cm of u] (ans) {Final answer};
+  \draw[arr] (u)--(m); \draw[arr] (m)--node[note,above]{tool call}(a); \draw[arr] (a)--(s);
+  \draw[arr] (s)--(r); \draw[arr] (r)--node[note,right]{repeat if needed}(m); \draw[arr] (m.south west)--(ans);
+\end{tikzpicture}
+\caption{Tool-calling loop of the Ollama agent.}
+\label{fig:agent}
+\end{figure}
+
+% =====================================================================
+\section{Defects Identified and Fixed}
+\label{sec:defects}
+The original servers passed all 31 of their tests, which ran on SQLite. Running both servers over the
+real stdio transport against PostgreSQL~16 exposed the defects in Table~\ref{tab:defects}. Each was
+reproduced first, then fixed and covered by a regression test.
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}c L{1.2cm} L{5.6cm} L{6.4cm}@{}}
+\caption{Defects found during validation and how they were fixed.}\label{tab:defects}\\
+\toprule
+\textbf{\#} & \textbf{Server} & \textbf{Defect (observed behaviour)} & \textbf{Fix}\\
+\midrule\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Server} & \textbf{Defect (observed behaviour)} & \textbf{Fix}\\
+\midrule\endhead
+\bottomrule\endfoot
+1 & Write & \textbf{Every \texttt{create\_transaction} failed on PostgreSQL} with \texttt{DATABASE\_ERROR}: the import inserts explicit IDs, which do not advance the SERIAL sequence, so the next insert reused ID~1 & \texttt{sync\_sequences()} moves each sequence past \texttt{MAX(id)}; called after import and at write-server start-up, so existing databases are repaired automatically\\
+2 & Write & Account balances never changed when transactions were created, updated or deleted & Signed-effect balance arithmetic in the same DB transaction, with row locks and \texttt{INSUFFICIENT\_FUNDS}\\
+3 & Write & \texttt{null} for an optional field in \texttt{update\_transaction} was stored as the text \texttt{"None"} & \texttt{null} is treated as ``not supplied''\\
+4 & Write & An unknown tool name was reported as \texttt{AUTHENTICATION\_FAILED} & Tool name checked first; returns \texttt{VALIDATION\_ERROR}\\
+5 & Write & All tools shared one schema, so \texttt{update\_transaction} advertised \texttt{account\_id} and silently ignored it & Closed per-tool schemas; changing the account is rejected explicitly\\
+6 & Write & Amounts with three decimals were silently rounded; booleans and \texttt{10.7} were accepted as IDs & Strict parsing; precision, range and type errors are rejected\\
+7 & Write & A missing \texttt{Admin\_details} table produced ``unexpected write request failure'' & Clear \texttt{AUTHENTICATION\_FAILED: admin credentials are not configured}\\
+8 & Write & Role denials and validation failures were not audited & One mutation path audits every post-login failure\\
+9 & Write & No supported way to create an admin; passwords in plain text & \texttt{security.create\_admin} stores PBKDF2 hashes\\
+10 & Write & Unexpected exceptions were swallowed with no log & Logged with traceback to stderr\\
+11 & Read & Filters were case-sensitive: \texttt{transaction\_type="debit"} silently returned 0 rows & Case-insensitive matching; invalid types rejected\\
+12 & Read & No upper bound on \texttt{limit} & Capped at 500 rows\\
+13 & Read & \texttt{\%} and \texttt{\_} in a name search acted as wildcards (\texttt{name="\%"} returned all 50 customers) & Wildcards escaped\\
+14 & Read & No read-only annotations; database failures surfaced as raw exceptions & \texttt{readOnlyHint} on all tools; \texttt{DATABASE\_ERROR} code\\
+15 & Both & Validation logic duplicated in three services, with slightly different rules & Shared \texttt{services/validation.py}\\
+\end{longtable}}
+
+Defect~1 is the most significant: on the production database the write server could not create a single
+transaction. It went unnoticed because SQLite assigns the next row ID from the table itself, which is a
+reminder that tests must run against the same database engine as production.
+
+% =====================================================================
+\section{Testing and Validation}
+\label{sec:testing}
+
+\subsection{Automated Test Suite}
+Testing used pytest at three levels: repository and service tests on in-memory SQLite, tool-level tests
+that call the server handlers directly, and protocol-level tests that start real server processes over
+stdio. Table~\ref{tab:tests} summarises the suite; all 57 tests pass, and the PostgreSQL-only test
+passes when \texttt{TEST\_POSTGRES\_URL} points to a database.
+
+\begin{table}[htbp]
+\centering
+\caption{Automated test suite.}
+\label{tab:tests}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{4.6cm} c Y@{}}
+\toprule
+\textbf{Test module} & \textbf{Tests} & \textbf{What is verified}\\
+\midrule
+\texttt{test\_repositories} & 1 & Queries against the imported dataset\\
+\texttt{test\_services} & 2 & Summaries, domain errors, pagination rules\\
+\texttt{test\_read\_server} & 4 & Tool registration, filters, error translation\\
+\texttt{test\_read\_server\_fixes} & 6 & Case-insensitive filters, page cap, wildcard escaping, annotations\\
+\texttt{test\_write\_server} & 2 & Authentication, RBAC, confirmation, rollback, audit\\
+\texttt{test\_write\_server\_fixes} & 20 (+1 PG) & Balance consistency, overdraft, \texttt{null} handling, 10 invalid-argument cases, schemas, hashing, sequence sync\\
+\texttt{test\_dual\_client} & 1 & Both servers discovered and called over stdio\\
+\texttt{test\_ollama\_agent}, \texttt{\_loop}, \texttt{test\_customer\_name\_lookup} & 21 & Tool routing and textual tool-call parsing\\
+\midrule
+\textbf{Total} & \textbf{58} & 57 passed on SQLite; PostgreSQL test passed on PostgreSQL 16\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+\subsection{End-to-End Validation on PostgreSQL}
+Both servers were then driven over stdio against PostgreSQL~16 with the full dataset. A debit of
+\rupee877.53 on account~2 reduced its balance from \rupee20{,}877.53 to \rupee20{,}000.00, as seen
+through the \emph{read} server. Updating the amount to \rupee1{,}000 adjusted the balance by the
+difference. A \rupee9{,}99{,}999 debit was refused with \texttt{INSUFFICIENT\_FUNDS}. Deletion without
+the confirmation string was refused, and the confirmed deletion restored the balance to exactly
+\rupee20{,}877.53. A wrong password was refused, and every step left the expected SUCCESS or FAILED row in
+\texttt{audit\_logs}.
+
+\subsection{Performance}
+Each tool was called 40 times through a live stdio session on a 4-core container with a local
+PostgreSQL~16 server (Table~\ref{tab:latency}, Figure~\ref{fig:latency}). Latency includes JSON-RPC
+serialisation, process I/O, the database query and result conversion.
+
+\begin{table}[htbp]
+\centering
+\caption{Measured tool latency over stdio (40 calls each).}
+\label{tab:latency}
+{\small
+\begin{tabular}{@{}l l r r@{}}
+\toprule
+\textbf{Server} & \textbf{Tool (arguments)} & \textbf{Mean (ms)} & \textbf{p95 (ms)}\\
+\midrule
+Read & \texttt{get\_account} & 4.9 & 5.7\\
+Read & \texttt{get\_account\_summary} & 6.0 & 7.8\\
+Read & \texttt{get\_customer\_summary} & 7.0 & 7.9\\
+Read & \texttt{get\_customer\_accounts} & 7.2 & 8.6\\
+Read & \texttt{get\_customer} (name search) & 8.7 & 10.4\\
+Read & \texttt{get\_account\_transactions} (100 rows) & 10.4 & 12.9\\
+Read & \texttt{get\_customer\_transactions} (100 rows) & 11.6 & 15.3\\
+Read & \texttt{transaction\_summary} (full year, 4{,}500 rows) & 52.0 & 92.3\\
+Write & \texttt{create\_transaction} & 26.0 & 29.5\\
+Write & \texttt{update\_transaction} & 25.0 & 28.4\\
+Write & \texttt{delete\_transaction} & 25.0 & 29.7\\
+Write & \texttt{create\_transaction}, PBKDF2-hashed admin (10 calls) & 143.4 & 203.2 (max)\\
+\midrule
+--- & Server start-up and \texttt{initialize} (read / write) & 813 / 682 & ---\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar, width=12.5cm, height=6.4cm, bar width=6pt,
+  xlabel={Mean latency (ms)}, xmin=0, xmax=165,
+  ytick={1,...,11}, y dir=reverse, ymin=0.4, ymax=11.6,
+  yticklabels={get\_account,get\_account\_summary,get\_customer\_summary,get\_customer\_accounts,get\_customer (name),get\_account\_transactions,get\_customer\_transactions,transaction\_summary,update / delete,create,create (PBKDF2 admin)},
+  yticklabel style={font=\scriptsize}, xticklabel style={font=\scriptsize}, xlabel style={font=\small},
+  nodes near coords, nodes near coords style={font=\tiny},
+  axis lines*=left, xmajorgrids, grid style={dashed,black!15}]
+\addplot[fill=rvbox,draw=rvblue] coordinates {(4.9,1) (6.0,2) (7.0,3) (7.2,4) (8.7,5) (10.4,6) (11.6,7) (52.0,8)};
+\addplot[fill=rvblue,draw=rvblue] coordinates {(25.0,9) (26.0,10) (143.4,11)};
+\end{axis}
+\end{tikzpicture}
+\caption{Mean tool latency: read tools (light) and write tools (dark).}
+\label{fig:latency}
+\end{figure}
+
+Simple reads complete in about 5--12\,ms, far below the time an LLM needs to generate a response, so the
+servers add negligible delay to a conversation. \texttt{transaction\_summary} is slower because it loads
+every transaction in the date range and aggregates in Python. Writes cost about 25\,ms because they lock
+rows, write the audit log and commit. With a hashed admin password, the 600{,}000 PBKDF2 iterations add
+about 120\,ms per call; this cost is intentional, since it is what makes stolen password hashes hard to
+crack.
+
+% =====================================================================
+\section{Tools Used}
+\begin{table}[htbp]
+\centering
+\caption{Tools used and their purpose.}
+\label{tab:tools}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{3.3cm} L{4.3cm} Y@{}}
+\toprule
+\textbf{Category} & \textbf{Tool (Version)} & \textbf{Purpose}\\
+\midrule
+Programming & Python 3.13 & All server, service and test code\\
+Protocol & MCP Python SDK 1.30 & FastMCP read server, low-level write server, stdio client\\
+Database & PostgreSQL 16; SQLite & Production store; fast in-memory tests\\
+ORM / driver & SQLAlchemy 2.x; psycopg 3 & Models, queries, transactions, row locks\\
+Data import & pandas 2.x; openpyxl 3.1 & Reading and validating the Excel workbook\\
+LLM runtime & Ollama; Mistral-7B & Local tool-calling model\\
+Testing & pytest 8 & Unit, tool-level and protocol-level tests\\
+Configuration & python-dotenv & \texttt{.env} loading, no secrets in code\\
+Version control & Git, GitHub & Branches, history, collaboration\\
+Documentation & \LaTeX{}, TikZ, pgfplots & This report and its diagrams\\
+\bottomrule
+\end{tabularx}}
+\end{table}
+
+% =====================================================================
+\section{Final Achievements}
+Table~\ref{tab:achieve} summarises the final deliverables and results.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of final achievements.}
+\label{tab:achieve}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{4.1cm} Y L{2.9cm} c@{}}
+\toprule
+\textbf{Phase / Deliverable} & \textbf{Approach / Method} & \textbf{Key Metric} & \textbf{Status}\\
+\midrule
+Data layer & Validated Excel import, constraints, indexes & 4{,}625 rows, 0 errors & Completed\\
+Read server & FastMCP, 8 annotated read-only tools & 5--12\,ms per call & Validated\\
+Write server & Low-level API, auth, RBAC, audit & 3 tools, 8 error codes & Validated\\
+Balance consistency & Atomic signed-effect updates, row locks & Balance restored to the cent & Validated\\
+Defect fixing & PostgreSQL end-to-end validation & 15 defects fixed & Completed\\
+Test suite & pytest at three levels & 58 tests, all passing & Completed\\
+LLM integration & Ollama + Mistral-7B agent & Both servers in one loop & Completed\\
+\bottomrule
+\end{tabularx}}
+\end{table}

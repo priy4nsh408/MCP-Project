@@ -1,0 +1,5 @@
+*.fls
+*.fdb_latexmk
+*.lof
+*.lot
+*.synctex.gz
