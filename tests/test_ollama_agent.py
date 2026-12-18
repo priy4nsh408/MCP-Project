@@ -237,3 +237,34 @@ def test_transaction_summary_request_accepts_arbitrary_dates_and_type() -> None:
     assert _transaction_summary_request(
         "How many debit transactions were made from 2024-02-01 to 2026-11-30?"
     ) == ("2024-02-01", "2026-11-30", "Debit")
+
+def test_balance_questions_are_recognised_in_any_wording() -> None:
+    from llm.ollama_agent import _customer_name_candidates, _is_balance_question
+
+    assert _is_balance_question("How much money is in Rohan Bansals account?")
+    assert _is_balance_question("How much does Priya Shah have?")
+    assert not _is_balance_question("List the transactions of account 3")
+    assert _customer_name_candidates("How much money is in Rohan Bansals account?")[:2] == [
+        "Rohan Bansals",
+        "Rohan Bansal",
+    ]
+    assert _customer_name_candidates("what is Sneha Verma's balance")[0] == "Sneha Verma"
+    assert _account_id_for_balance("How much money is in account 9?") == 9
+
+
+def test_customers_sharing_a_name_are_not_added_together() -> None:
+    import asyncio
+
+    from llm.ollama_agent import ask_banking
+
+    class NoModel:
+        async def chat(self, **_: object) -> None:
+            raise AssertionError("the model should not be needed")
+
+    answer = asyncio.run(
+        ask_banking(
+            "How much money is in Rohan Bansals account?", ollama_client=NoModel()
+        )
+    )
+    assert "different customers match" in answer
+    assert answer.count("Total balance:") >= 2

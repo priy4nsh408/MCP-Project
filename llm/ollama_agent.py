@@ -260,8 +260,72 @@ def _requires_customer_resolution(prompt: str, tool_name: str) -> bool:
     return tool_name in {"get_account", "get_account_summary"} and not _has_explicit_account_id(prompt)
 
 
+_BALANCE_INTENT = re.compile(
+    r"\bb(?:alance|anlance)s?\b"
+    r"|\bhow\s+much\s+(?:money|cash|funds?)\b"
+    r"|\bhow\s+much\b.*\b(?:has|have|had|got|left|available)\b"
+    r"|\b(?:money|funds?|cash)\s+(?:in|does|do|is|available|left)\b",
+    re.I,
+)
+
+# Words that cannot be part of a customer name in a balance question.
+_NAME_STOPWORDS = {
+    "a", "about", "account", "accounts", "all", "an", "and", "any", "are",
+    "available", "balance", "balances", "bank", "banlance", "can", "cash",
+    "check", "current", "customer", "customers", "did", "do", "does", "fetch",
+    "find", "for", "from", "fund", "funds", "get", "give", "got", "had", "has",
+    "have", "her", "his", "how", "i", "in", "is", "know", "left", "list", "me",
+    "money", "much", "my", "named", "of", "on", "please", "remaining", "salary",
+    "savings", "see", "show", "tell", "the", "their", "there", "to", "total",
+    "want", "what", "whats", "which", "with", "you",
+}
+
+
+def _is_balance_question(prompt: str) -> bool:
+    return _BALANCE_INTENT.search(prompt) is not None
+
+
+def _account_type_in_prompt(prompt: str) -> str | None:
+    match = re.search(r"\b(savings|salary|current)\b", prompt, re.I)
+    return match.group(1).capitalize() if match else None
+
+
+def _customer_name_candidates(prompt: str) -> list[str]:
+    """Possible customer names in a free-form question, most specific first.
+
+    "How much money is in Rohan Bansals account?" gives
+    ["Rohan Bansals", "Rohan Bansal", ...]: the possessive "'s" and a
+    missing apostrophe ("Bansals") are both handled. The caller checks each
+    candidate against the database, so wrong guesses cost nothing.
+    """
+    runs: list[list[str]] = []
+    current: list[str] = []
+    for token in re.findall(r"[A-Za-z]+(?:['\u2019][A-Za-z]+)?", prompt):
+        word = re.sub(r"['\u2019]s$", "", token, flags=re.I)
+        word = word.replace("'", "").replace("\u2019", "")
+        if word.lower() in _NAME_STOPWORDS or len(word) < 2:
+            if current:
+                runs.append(current)
+            current = []
+        else:
+            current.append(word)
+    if current:
+        runs.append(current)
+
+    candidates: list[str] = []
+    for run in sorted(runs, key=len, reverse=True):
+        variants = [run]
+        if len(run[-1]) > 3 and run[-1].lower().endswith("s"):
+            variants.append([*run[:-1], run[-1][:-1]])
+        for variant in variants:
+            name = " ".join(variant)
+            if name.lower() not in {c.lower() for c in candidates}:
+                candidates.append(name)
+    return candidates
+
+
 def _account_id_for_balance(prompt: str) -> int | None:
-    if not re.search(r"\bbalance\b", prompt, re.I):
+    if not _is_balance_question(prompt):
         return None
     match = re.search(
         r"\baccount(?:\s+(?:id|number))?\s*(?:#|is|=)?\s*(\d+)\b",
@@ -414,53 +478,127 @@ async def _resolve_account_balance(
     )
 
 
+def _tool_payload(result: Any) -> Any:
+    return result.get("result", result) if isinstance(result, dict) else result
+
+
+async def _find_customers(
+    names: list[str], read_session: Any
+) -> tuple[str | None, list[dict[str, Any]]]:
+    """Return the first candidate name that matches customers, and the matches."""
+    for name in names:
+        try:
+            customers = _tool_payload(
+                await call_tool(read_session, "get_customer", {"name": name})
+            )
+        except RuntimeError:
+            continue
+        if isinstance(customers, list) and customers:
+            return name, [c for c in customers if isinstance(c, dict)]
+    return None, []
+
+
 async def _resolve_total_balance(
     prompt: str, read_session: Any, routing: dict[str, Any]
 ) -> str | None:
-    customer_name = _customer_name_for_total_balance(prompt)
-    if not customer_name or "get_customer_accounts" not in routing:
+    """Answer balance questions about a named customer without the LLM.
+
+    Works for any wording ("How much money is in Rohan Bansals account?",
+    "total balance of Priya", "Kabir Nair savings balance"). Customers who
+    share a name are listed separately, each with their own total, because
+    adding different people's money together would be wrong.
+    """
+    if (
+        not _is_balance_question(prompt)
+        or _has_explicit_account_id(prompt)
+        or "get_customer_accounts" not in routing
+    ):
         return None
-    customer_result = await call_tool(
-        read_session, "get_customer", {"name": customer_name}
+    customer_id_match = re.search(
+        r"\bcustomer(?:\s+(?:id|number))?\s*(?:#|is|=|:)?\s*(\d+)\b", prompt, re.I
     )
-    customers = (
-        customer_result.get("result", customer_result)
-        if isinstance(customer_result, dict)
-        else customer_result
-    )
-    if not isinstance(customers, list) or not customers:
+    if customer_id_match:
+        try:
+            customer = _tool_payload(
+                await call_tool(
+                    read_session,
+                    "get_customer",
+                    {"customer_id": int(customer_id_match.group(1))},
+                )
+            )
+        except RuntimeError:
+            return f"Customer {customer_id_match.group(1)} was not found."
+        matched_name = customer.get("customer_name")
+        customers = [customer]
+        return await _balance_report(prompt, read_session, matched_name, customers)
+
+    names = []
+    legacy_name = _customer_name_for_total_balance(prompt)
+    if legacy_name:
+        names.append(legacy_name)
+    names.extend(n for n in _customer_name_candidates(prompt) if n not in names)
+    if not names:
         return None
-    total = Decimal("0.00")
-    customer_lines: list[str] = []
-    for customer in customers:
-        if not isinstance(customer, dict) or "customer_id" not in customer:
-            continue
-        account_result = await call_tool(
-            read_session,
-            "get_customer_accounts",
-            {"customer_id": customer["customer_id"]},
+    matched_name, customers = await _find_customers(names, read_session)
+    if not customers:
+        return (
+            f"I could not find a customer named {names[0]}. "
+            "Check the spelling, or ask with the customer ID or account ID."
         )
-        accounts = (
-            account_result.get("result", account_result)
-            if isinstance(account_result, dict)
-            else account_result
+    return await _balance_report(prompt, read_session, matched_name, customers)
+
+
+async def _balance_report(
+    prompt: str,
+    read_session: Any,
+    matched_name: str | None,
+    customers: list[dict[str, Any]],
+) -> str | None:
+    if customers and customers[0].get("customer_name"):
+        matched_name = customers[0]["customer_name"]
+    account_type = _account_type_in_prompt(prompt)
+    arguments_extra = {"account_type": account_type} if account_type else {}
+    label = f"{account_type.lower()} balance" if account_type else "balance"
+    blocks: list[str] = []
+    for customer in customers:
+        accounts = _tool_payload(
+            await call_tool(
+                read_session,
+                "get_customer_accounts",
+                {"customer_id": customer["customer_id"], **arguments_extra},
+            )
         )
         if not isinstance(accounts, list):
             continue
-        customer_lines.append(f"Customer ID {customer['customer_id']}:")
+        total = Decimal("0.00")
+        lines = [
+            f"{customer.get('customer_name', matched_name)} "
+            f"(customer ID {customer['customer_id']}, "
+            f"{customer.get('branch', 'unknown')} branch)"
+        ]
         for account in accounts:
-            if not isinstance(account, dict):
-                continue
             balance = Decimal(str(account["account_balance"]))
             total += balance
-            customer_lines.append(
+            lines.append(
                 f"  Account ID {account['account_id']} "
                 f"({account['account_type']}): ${balance:f}"
             )
-    if not customer_lines:
+        if not accounts:
+            lines.append(
+                f"  No {account_type.lower() + ' ' if account_type else ''}accounts"
+            )
+        lines.append(f"  Total {label}: ${total:f}")
+        blocks.append("\n".join(lines))
+    if not blocks:
         return None
-    details = "\n".join(customer_lines)
-    return f"{details}\nTotal balance for {customer_name}: ${total:f}"
+    if len(blocks) == 1:
+        return blocks[0]
+    return (
+        f"{len(blocks)} different customers match \"{matched_name}\". "
+        "Each one's accounts are shown separately:\n\n"
+        + "\n\n".join(blocks)
+        + "\n\nAsk again with a customer ID or account ID to see just one of them."
+    )
 
 
 async def _resolve_total_savings(
@@ -770,7 +908,9 @@ async def ask_banking(
                 )
 
         raise RuntimeError(
-            f"Mistral exceeded the maximum of {max_tool_rounds} MCP tool rounds"
+            f"The model could not finish this request in {max_tool_rounds} tool rounds. "
+            "Try rephrasing it, for example: 'What is the balance of <customer name>?' "
+            "or 'Show account 12'"
         )
 
 
