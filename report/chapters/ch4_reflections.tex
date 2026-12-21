@@ -2,7 +2,7 @@
 \label{ch:reflections}
 
 \section{Technical Knowledge Acquired}
-The internship moved us from using LLMs through chat interfaces to building the infrastructure that
+The internship moved me from using LLMs through chat interfaces to building the infrastructure that
 lets them act on real systems. The most important lesson was where guarantees belong: the model decides
 \emph{what} to ask for, but deterministic server code decides \emph{whether} it is allowed, valid and
 consistent. Table~\ref{tab:techskills} summarises the technical competencies gained.
@@ -26,8 +26,8 @@ Tooling & Git, Linux shell, \LaTeX{}/TikZ & Version control, database administra
 \end{tabularx}}
 \end{table}
 
-Specific insights that we will carry forward:
-\begin{itemize}
+Specific insights that I will carry forward:
+\begin{itemize}\setlength{\itemsep}{1pt}
   \item \textbf{Test on the production engine.} The most serious defect (failed inserts caused by
         unsynchronised sequences) was invisible on SQLite. Tests that pass on a substitute database prove
         less than they appear to.
@@ -42,9 +42,8 @@ Specific insights that we will carry forward:
 \end{itemize}
 
 \section{Soft Skills Acquired}
-Table~\ref{tab:softskills} lists the key non-technical skills we developed and how we applied them, and
-Figure~\ref{fig:skills} shows our self-assessed progression. \ph{Adjust the bar heights to reflect your
-own assessment.}
+Table~\ref{tab:softskills} lists the key non-technical skills I developed and how I applied them, and
+Figure~\ref{fig:skills} shows my self-assessed progression. 
 
 \begin{table}[htbp]
 \centering
@@ -57,7 +56,7 @@ own assessment.}
 \midrule
 Problem-solving and analytical thinking & Reproducing each defect before fixing it, and isolating causes such as the sequence issue from symptoms such as a generic \texttt{DATABASE\_ERROR}\\
 Technical communication & Writing clear error messages, README instructions, commit messages and this report; explaining design trade-offs to the mentor\\
-Teamwork and collaboration & Dividing the read and write paths between team members while sharing one service layer; reviewing each other's code\\
+Teamwork and collaboration & Working with the mentors and the AI Center of Excellence team: presenting progress, taking review comments and aligning the design with their expectations\\
 Time management and adaptability & Meeting weekly milestones while learning a new protocol and SDK, and changing course when validation found new issues\\
 Professional responsibility & Treating credentials and financial data with care, and preferring a refused request over a silently wrong one\\
 \bottomrule
@@ -68,7 +67,7 @@ Professional responsibility & Treating credentials and financial data with care,
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-  ybar, width=12cm, height=4.9cm, bar width=11pt, ymin=0, ymax=5.5,
+  ybar, width=12cm, height=3.4cm, bar width=11pt, ymin=0, ymax=5.5,
   ylabel={\color{rvblue}\bfseries Proficiency (1--5)},
   symbolic x coords={Python,LLM tool use,Databases,Security,Testing,Communication},
   xtick=data, xticklabel style={font=\scriptsize}, yticklabel style={font=\scriptsize},
@@ -84,9 +83,9 @@ Professional responsibility & Treating credentials and financial data with care,
 \end{figure}
 
 \section{Challenges Faced}
-\begin{itemize}
+\begin{itemize}\setlength{\itemsep}{1pt}
   \item \textbf{Protocol debugging over stdio.} Because stdout carries JSON-RPC, a single stray
-        \texttt{print} corrupts the session. We learnt to log only to stderr and to test through a real
+        \texttt{print} corrupts the session. I learnt to log only to stderr and to test through a real
         client rather than an interactive terminal.
   \item \textbf{SDK version drift.} The MCP SDK's v2 line renamed \texttt{FastMCP}; pinning
         \texttt{mcp>=1.30,<2.0} and documenting why avoided broken installations.
@@ -99,7 +98,7 @@ Professional responsibility & Treating credentials and financial data with care,
 \end{itemize}
 
 \section{Future Enhancements}
-\begin{itemize}
+\begin{itemize}\setlength{\itemsep}{1pt}
   \item Move from stdio to the Streamable HTTP transport with OAuth-based authorisation, so that
         identity and role come from the caller's token rather than per-call credentials and a process
         setting.

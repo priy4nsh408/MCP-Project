@@ -2,45 +2,38 @@
 \frontheading{ACKNOWLEDGEMENT}
 \addcontentsline{toc}{chapter}{Acknowledgement}
 {\setstretch{1.15}\small
-We express our sincere gratitude to \textbf{Dr.\ K.\ N.\ Subramanya}, Principal, RV College of
+I express my sincere gratitude to \textbf{Dr.\ K.\ N.\ Subramanya}, Principal, RV College of
 Engineering\textsuperscript{\textregistered}, Bengaluru, for providing the institutional support and
 facilities necessary to carry out this internship.
 
-We are thankful to \textbf{Dr.\ K.\ S.\ Geetha}, Vice-Principal, RV College of
+I am thankful to \textbf{Dr.\ K.\ S.\ Geetha}, Vice-Principal, RV College of
 Engineering\textsuperscript{\textregistered}, Bengaluru, for her constant encouragement and support.
 
-We express our heartfelt gratitude to \textbf{Dr.\ Deepamala N.}, Professor and Program Coordinator,
+I express my heartfelt gratitude to \textbf{Dr.\ Deepamala N.}, Professor and Program Coordinator,
 Department of Computer Science \& Engineering (Artificial Intelligence \& Machine Learning), RV College
 of Engineering, for her guidance and support throughout the programme.
 
-We extend our sincere thanks to \textbf{Dr.\ Somesh Nandi}, Associate Professor, Department of
-Artificial Intelligence and Machine Learning, and Coordinator of the RVCE--BOSTON Centre of Excellence,
-for his guidance, encouragement and support \ph{remove or update if the internship was not carried out in a CoE}.
+I am deeply grateful to my internal guide, \textbf{\GuideName}, Associate Professor, Department of
+Artificial Intelligence and Machine Learning, RV College of Engineering, Bengaluru, for his guidance,
+regular reviews and valuable suggestions at every stage of this internship and of this report.
 
-We extend our heartfelt thanks to \textbf{\ph{Name of Industry Mentor}}, \ph{Designation} at
-\OrgName, for technical mentorship, feedback and support in understanding the practical aspects of
-building secure, production-grade integrations between large language models and transactional
-systems. We are also grateful to \textbf{\OrgName} for providing us with the opportunity to work on an
-industry-oriented problem.
+I extend my heartfelt thanks to my industry mentors, \textbf{\MentorOne} and \textbf{\MentorTwo},
+\Department, \OrgName, \OrgCity, for their technical mentorship, feedback and support in understanding
+how relational banking data can be designed, validated and exposed safely to AI systems through the Model
+Context Protocol. I am also grateful to \textbf{\OrgName} for giving me the opportunity to work as a
+Project Trainee on an industry-oriented problem.
 
-We would also like to express our sincere thanks to the Internship Coordinators, \textbf{Prof.\ Rushikesh
-Anil Padaki} and \textbf{Dr.\ K.\ Vishwavardhan Reddy}, Department of Artificial Intelligence and Machine
-Learning, RV College of Engineering, for coordinating the internship activities, sharing the report
-format and necessary forms, and keeping all students well informed throughout the process.
+I would also like to thank the Internship Coordinators, \textbf{Prof.\ Rushikesh Anil Padaki} and
+\textbf{\GuideName}, Department of Artificial Intelligence and Machine Learning, RV College of
+Engineering, for coordinating the internship activities, sharing the report format and necessary forms,
+and keeping all students well informed throughout the process.
 
-We are thankful to the Guide and Evaluators, \textbf{\ph{Name of Evaluator 1}} and
-\textbf{\ph{Name of Evaluator 2}}, Department of Artificial Intelligence and Machine Learning, RV College
-of Engineering, for their constructive feedback and suggestions during the evaluation reviews.
-
-Finally, we thank the teaching and non-teaching staff of the Department of Artificial Intelligence and
-Machine Learning, RV College of Engineering, and everyone who supported us directly or indirectly during
-this internship.\par}
-\vspace{4pt}
+Finally, I thank the teaching and non-teaching staff of the Department of Artificial Intelligence and
+Machine Learning, RV College of Engineering, my family and everyone who supported me directly or
+indirectly during this internship.\par}
+\vspace{8pt}
 \begin{flushright}\small
-\begin{tabular}{@{}l@{\hspace{1em}}l@{}}
-\StudentOne & (\USNOne)\\
-\StudentTwo & (\USNTwo)
-\end{tabular}
+\StudentOne\\ (\USNOne)
 \end{flushright}
 \newpage
 
@@ -48,32 +41,31 @@ this internship.\par}
 \frontheading{EXECUTIVE SUMMARY}
 \addcontentsline{toc}{chapter}{Executive Summary}
 {\setstretch{1.15}
-This report presents the work carried out as part of the summer internship at \OrgName, \ph{City},
-in collaboration with the Department of Artificial Intelligence and Machine Learning, RV College of
-Engineering. The internship focused on connecting large language models (LLMs) to a relational banking
-system through the \textbf{Model Context Protocol (MCP)}, an open JSON-RPC based standard that lets an
-AI application discover and call external tools in a uniform, typed way.
+This report presents the work carried out as a Project Trainee in the \Department\ of \OrgName,
+\OrgCity, from \Duration. The project, \emph{\ProjectTitle}, addressed the following problem:
+\emph{to enable AI systems to securely and efficiently access, query and analyse structured banking data
+through a standardised MCP-based interface.} The \textbf{Model Context Protocol (MCP)} is an open,
+JSON-RPC based standard that lets an AI application discover and call external tools in a uniform, typed
+way, so the model never needs direct database credentials.
 
-Allowing an LLM to answer questions about customers, accounts and transactions is valuable, but
-letting it \emph{change} financial records is risky: a model can hallucinate arguments, misread a
-request or be manipulated by injected text. The objective was therefore to build two separate MCP
-servers --- a \textbf{read server} that can only query data and a \textbf{write server} that performs
-authenticated, authorised, audited and balance-consistent mutations --- and to prove their behaviour
-with automated tests on both SQLite and PostgreSQL.
+The work began with the data. A relational banking database was designed in \textbf{PostgreSQL} with
+customers, accounts, transactions, administrators and an audit log, linked by primary-key and
+foreign-key relationships. A 50-customer, 75-account, 4{,}500-transaction dataset was generated,
+validated and imported from Excel. On top of it, a layered Python code base (repositories, services and
+servers) was built with SQLAlchemy.
 
-The work was carried out in two phases. The first phase covered the MCP specification, a literature
-survey of tool-using LLMs and LLM security, the import of a 50-customer, 75-account, 4{,}500-transaction
-dataset into PostgreSQL, and a layered design (repositories, services, servers). The second phase
-implemented the read server with the high-level \texttt{FastMCP} API (8 tools) and the write server with
-the low-level \texttt{Server} API (3 tools), integrated both with a local Mistral-7B model through
-Ollama, and then audited and hardened them. Testing against a real PostgreSQL database exposed defects
-that the SQLite-only suite had not caught: every \texttt{create\_transaction} call failed because ID
-sequences were never advanced, \texttt{null} arguments were stored as the text \texttt{"None"}, and
-balances never changed when transactions were written. All were fixed and covered by regression tests.
+The data is exposed through two MCP servers. The \textbf{read server}, built with
+\textbf{FastMCP}, offers eight read-only tools for customers, accounts, transactions and spending
+summaries. The \textbf{write server}, built with the low-level MCP API, offers three tools that create,
+update and delete transactions; every call is authenticated, authorised by role, confirmed when
+destructive, kept consistent with account balances and recorded in an audit log. A local Mistral-7B
+model, run through Ollama, was connected to both servers so that questions such as ``How much money is in
+Rohan Bansal's account?'' are answered from real data.
 
-The final system passes 57 automated tests plus a PostgreSQL-only test. Read tools answer in 5--12\,ms and
-writes in about 25\,ms over the stdio transport (about 143\,ms with PBKDF2 password verification). The
-internship provided hands-on experience with Python, MCP, SQLAlchemy, PostgreSQL, pytest and secure
-API design, and showed how a probabilistic model can be given real-world capabilities while the
-guarantees stay in deterministic code.\par}
+Testing against a real PostgreSQL database exposed defects that a SQLite-only suite had missed: every
+\texttt{create\_transaction} call failed because ID sequences were never advanced, \texttt{null}
+arguments were stored as the text \texttt{"None"}, and balances never changed when transactions were
+written. All were fixed and covered by regression tests. The final system passes 59 automated tests.
+Read tools answer in 5--12\,ms and writes in about 25\,ms over the stdio transport. The internship gave
+hands-on experience with Python, SQL, PostgreSQL, MCP, FastMCP, pytest and secure API design.\par}
 \newpage

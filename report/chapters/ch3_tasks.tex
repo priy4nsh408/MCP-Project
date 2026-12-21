@@ -1,16 +1,20 @@
 \chapter{Tasks Performed}
 \label{ch:tasks}
 
-\section{Role}
-We worked as \textbf{AI/ML Engineering Interns} in the \ph{team name} team under the mentorship of
-\ph{Name of Industry Mentor}, \ph{Designation}, from \ph{start date} to \ph{end date}
-(\ph{N} weeks). The assignment was to design, build, harden and document a pair of Model Context
-Protocol (MCP) servers that give an LLM-based assistant safe access to a banking database.
-
-\ph{State the individual split of work, for example:} \StudentOne\ was primarily responsible for the
-data layer, the read server and the test suite; \StudentTwo\ was primarily responsible for the write
-server, the security and audit modules and the Ollama agent. Both members shared the literature survey,
-the PostgreSQL validation and the documentation, and reviewed each other's code.
+\section{Introduction and Role}
+I worked as a \textbf{Project Trainee} (AI/ML and technology intern) in the \Department\ of \OrgName,
+\OrgCity, under the mentorship of \MentorOne\ and \MentorTwo, from \Duration\ (about five weeks), with
+\GuideName\ as the college guide. The project, \emph{\ProjectTitle}, had three parts:
+\begin{itemize}
+  \item a \textbf{relational banking database} in PostgreSQL, with primary-key and foreign-key
+        relationships between customers, accounts and transactions, filled with generated and
+        validated data;
+  \item an \textbf{MCP server layer}, using FastMCP and the MCP Python SDK, that exposes the data as
+        tools an AI system can discover and call: a read server for queries and a separately
+        authenticated write server for changes;
+  \item \textbf{AI access without direct database interaction}: a local LLM agent that answers
+        natural-language questions only through these MCP tools.
+\end{itemize}
 
 \section{Summary of Tasks Performed}
 Table~\ref{tab:tasks} lists the tasks, Figure~\ref{fig:gantt} shows their timeline and
@@ -22,17 +26,17 @@ Figure~\ref{fig:workflow} shows the overall workflow.
 \label{tab:tasks}
 \begin{tabularx}{\textwidth}{@{}c Y c c@{}}
 \toprule
-\textbf{No.} & \textbf{Task} & \textbf{Weeks} & \textbf{Status}\\
+\textbf{No.} & \textbf{Task} & \textbf{Week} & \textbf{Status}\\
 \midrule
-1 & Study of the MCP specification, SDK and environment setup & 1 & Completed\\
+1 & Onboarding; study of MCP, FastMCP and the MCP Python SDK; environment setup & 1 & Completed\\
 2 & Literature survey on tool-using LLMs, agents and LLM security & 1--2 & Completed\\
-3 & Dataset analysis, schema design and Excel-to-PostgreSQL import & 2--3 & Completed\\
-4 & Repository and service layers with domain errors & 3--4 & Completed\\
-5 & Read server (FastMCP, 8 tools) and dual-server client & 4--5 & Completed\\
-6 & Write server (low-level API, 3 tools), authentication, RBAC, audit & 5--6 & Completed\\
-7 & Ollama / Mistral-7B agent integration & 6--7 & Completed\\
-8 & PostgreSQL validation, defect fixing, regression tests, benchmarks & 7--8 & Completed\\
-9 & Documentation and report & 8 & Completed\\
+3 & Database design (PK/FK), data generation, validation and Excel-to-PostgreSQL import & 2 & Completed\\
+4 & Repository and service layers with domain errors & 2--3 & Completed\\
+5 & Read server (FastMCP, 8 tools) and dual-server client & 3 & Completed\\
+6 & Write server (low-level API, 3 tools), authentication, RBAC, audit & 3--4 & Completed\\
+7 & Ollama / Mistral-7B agent integration & 4 & Completed\\
+8 & PostgreSQL validation, defect fixing, regression tests, benchmarks & 4--5 & Completed\\
+9 & Documentation, presentation and report & 5 & Completed\\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -41,24 +45,23 @@ Figure~\ref{fig:workflow} shows the overall workflow.
 \centering
 \begin{ganttchart}[
     hgrid, vgrid={*1{draw=black!12}},
-    x unit=1.12cm, y unit chart=0.52cm,
+    x unit=0.55cm, y unit chart=0.52cm,
     title height=1, title label font=\scriptsize,
     bar label font=\scriptsize, bar height=0.55,
     bar/.append style={fill=rvblue,draw=rvblue},
-    group/.append style={fill=rvblue},
-  ]{1}{8}
-  \gantttitlelist{1,...,8}{1}\\
-  \ganttbar{MCP study \& setup}{1}{1}\\
-  \ganttbar{Literature survey}{1}{2}\\
-  \ganttbar{Data \& schema}{2}{3}\\
-  \ganttbar{Repositories/services}{3}{4}\\
-  \ganttbar{Read server}{4}{5}\\
-  \ganttbar{Write server \& security}{5}{6}\\
-  \ganttbar{LLM agent}{6}{7}\\
-  \ganttbar{Validation \& fixes}{7}{8}\\
-  \ganttbar{Report}{8}{8}
+  ]{1}{21}
+  \gantttitle{Week 1}{5}\gantttitle{Week 2}{5}\gantttitle{Week 3}{5}\gantttitle{Week 4}{5}\gantttitle{W5}{1}\\
+  \ganttbar{MCP study \& setup}{1}{4}\\
+  \ganttbar{Literature survey}{3}{7}\\
+  \ganttbar{Database \& data}{5}{9}\\
+  \ganttbar{Repositories/services}{8}{11}\\
+  \ganttbar{Read server}{10}{13}\\
+  \ganttbar{Write server \& security}{13}{16}\\
+  \ganttbar{LLM agent}{16}{18}\\
+  \ganttbar{Validation \& fixes}{17}{20}\\
+  \ganttbar{Report \& review}{19}{21}
 \end{ganttchart}
-\caption{Task timeline over the eight weeks of the internship.}
+\caption{Task timeline in working days, 19 August -- 18 September 2026.}
 \label{fig:gantt}
 \end{figure}
 
@@ -66,7 +69,7 @@ Figure~\ref{fig:workflow} shows the overall workflow.
 \centering
 \begin{tikzpicture}[node distance=0.55cm and 0.55cm,b/.style={blk,minimum width=2.6cm,minimum height=1.25cm,font=\scriptsize}]
   \node[b] (a) {Problem definition\\\& MCP study};
-  \node[b,right=of a] (b) {Dataset import\\\& schema design};
+  \node[b,right=of a] (b) {Database design,\\data generation};
   \node[b,right=of b] (c) {Repository \&\\service layers};
   \node[b,below=0.9cm of c] (d) {Read server \&\\write server};
   \node[b,left=of d] (e) {LLM agent\\integration};
@@ -79,26 +82,44 @@ Figure~\ref{fig:workflow} shows the overall workflow.
 \end{figure}
 
 \section{Problem Statement}
-Banks and fintech companies want conversational assistants that answer questions such as ``what did
-customer 12 spend on groceries in March?'' and that carry out simple back-office corrections. Giving an
-LLM direct database credentials is unacceptable: the model can generate wrong or harmful SQL, can be
-steered by injected text, and leaves no accountable trail. A safe integration needs a narrow, typed
-interface where \emph{reads} cannot modify anything, \emph{writes} are authenticated, authorised,
-confirmed when destructive, kept consistent with account balances and fully audited, and every failure is
-reported with a machine-readable error code. The interface must also work with locally hosted models,
-because customer data must not leave the organization's infrastructure.
+\begin{center}
+\fcolorbox{rvblue}{rvbox}{\parbox{0.9\textwidth}{\centering\itshape To enable AI systems to securely and
+efficiently access, query and analyse structured banking data through a standardised MCP-based
+interface.}}
+\end{center}
+Banks want conversational assistants that answer questions such as ``what did customer 12 spend on
+groceries in March?'' and that carry out simple back-office corrections. Giving an LLM direct database
+credentials is unacceptable: the model can generate wrong or harmful SQL, can be steered by injected
+text, and leaves no accountable trail. A safe integration needs a narrow, typed interface where
+\emph{reads} cannot modify anything, \emph{writes} are authenticated, authorised, confirmed when
+destructive, kept consistent with account balances and fully audited, and every failure is reported with
+a machine-readable error code. The interface must also work with locally hosted models, because customer
+data must not leave the organization's infrastructure.
+
+\section{Scope}
+\begin{itemize}
+  \item Design and develop a PostgreSQL database for storing banking data.
+  \item Manage customer, account and transaction information with PK/FK relationships.
+  \item Generate and validate the transaction data.
+  \item Expose the banking data through MCP tools and resources.
+  \item Enable AI systems to retrieve and analyse the banking data, and to make controlled changes.
+  \item Test the MCP servers for accuracy, data consistency and security.
+\end{itemize}
+Out of scope: a production user interface, real customer data, payment-network integration and
+multi-bank deployment.
 
 \section{Objectives}
 The objectives of the internship work were:
 \begin{enumerate}
-  \item To study the Model Context Protocol and existing research on tool-using LLMs and LLM security,
-        and derive design requirements for a banking integration.
-  \item To design and implement a read-only MCP server and a separately deployed, authenticated write
-        MCP server over a shared, layered Python code base backed by PostgreSQL.
-  \item To enforce least privilege, explicit confirmation for deletion, atomic balance-consistent writes
-        and complete audit logging in deterministic code rather than relying on the model.
-  \item To validate both servers with automated tests on SQLite and PostgreSQL, measure tool latency over
-        the stdio transport, and fix every defect found.
+  \item To develop an MCP-based system that enables AI models to securely access banking data.
+  \item To design a relational database for managing customers, accounts and transactions.
+  \item To ensure data integrity using primary-key and foreign-key relationships.
+  \item To implement an MCP server using FastMCP for AI interaction with the data, and a separate,
+        authenticated, audited write server for controlled changes.
+  \item To enable AI systems to retrieve, query and analyse banking information, and validate the result
+        with automated tests on SQLite and PostgreSQL.
+  \item To demonstrate the integration of PostgreSQL, Python, SQL and MCP technologies in one working
+        system.
 \end{enumerate}
 
 \input{chapters/ch3_literature}

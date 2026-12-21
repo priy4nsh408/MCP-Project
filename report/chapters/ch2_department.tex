@@ -1,58 +1,79 @@
 \chapter{Activities of the Department}
 \label{ch:dept}
 
-The internship was carried out in the \ph{name of the department or business unit} of \OrgName. The
-department builds the integration layer that lets AI assistants work with business systems: it turns
-existing databases and services into \emph{tools} that an LLM can discover and call, and it makes sure
-these tools behave safely when the caller is a probabilistic model rather than a human developer.
-\ph{Adjust this description to match the department's actual charter.}
+The internship was carried out in the \textbf{\Department} of \OrgName. The department supports solutions
+for managing, accessing, processing and analysing structured and unstructured data, and works on
+applying AI to them. A growing part of this work is making business data available to AI systems
+\emph{safely}: turning existing databases and services into tools that a large language model (LLM) can
+discover and call, while making sure that the model never touches the database directly.
 
-\section*{Core Technical Responsibilities}
+\section*{Core Technical Activities}
 \begin{itemize}
-  \item \textbf{Tool and connector engineering:} exposing internal data sources through standard
-        protocols such as the Model Context Protocol (MCP), with typed schemas and stable error codes.
-  \item \textbf{LLM orchestration:} building agent loops that pass tool schemas to a model, execute the
-        tool calls it proposes and feed structured results back to it.
-  \item \textbf{Security and governance:} authentication, role-based authorisation, confirmation steps
-        for destructive actions and audit logging of every change an AI-initiated workflow makes.
-  \item \textbf{Quality engineering:} automated tests at repository, service and protocol level, and
-        evaluation of the model's tool-selection behaviour on realistic prompts.
+  \item \textbf{Database design:} designing relational schemas with primary and foreign keys so that the
+        data stays consistent and its relationships are explicit.
+  \item \textbf{Data generation and validation:} creating realistic test datasets and checking them for
+        completeness, consistency and correct relationships before use.
+  \item \textbf{Backend service development:} building Python services that query and update the data
+        through a controlled interface.
+  \item \textbf{AI integration:} exposing data through standard protocols such as the Model Context
+        Protocol (MCP), and building agents that pass tool schemas to a model, run the tool calls it
+        proposes and return structured results.
+  \item \textbf{Testing and quality assurance:} checking the system for correct responses, data
+        consistency and secure behaviour at repository, service and protocol level.
 \end{itemize}
 
-\section*{Day-to-Day Workflow}
-Work was organised in \ph{one-/two-week} iterations. Each iteration began with a planning discussion
-with the mentor, followed by implementation on a feature branch, self-review, test runs and a short demo.
-Figure~\ref{fig:deptflow} summarises this cycle.
+\section*{Industry Workflow}
+Work in the department follows a standard engineering life cycle, shown in Figure~\ref{fig:deptflow}:
+requirement gathering and analysis, system design, development and integration, testing and validation,
+deployment, and maintenance and improvement. During the internship, progress was reviewed regularly with
+the mentors, and their feedback fed into the next iteration.
 
 \begin{figure}[htbp]
 \centering
-\begin{tikzpicture}[node distance=0.55cm,b/.style={blk,minimum width=2.25cm,font=\scriptsize}]
-  \node[b] (p) {Plan with\\mentor};
-  \node[b,right=of p] (d) {Design\\interfaces};
-  \node[b,right=of d] (i) {Implement on\\branch};
-  \node[b,right=of i] (t) {Test\\(pytest)};
-  \node[b,right=of t] (r) {Review \&\\demo};
-  \draw[arr] (p)--(d); \draw[arr] (d)--(i); \draw[arr] (i)--(t); \draw[arr] (t)--(r);
-  \draw[arr] (r.south) -- ++(0,-0.55) -| node[note,pos=0.25,below]{feedback for next iteration} (p.south);
+\begin{tikzpicture}[node distance=0.4cm,b/.style={blk,minimum width=1.85cm,font=\scriptsize}]
+  \node[b] (r) {Requirement\\gathering};
+  \node[b,right=of r] (a) {Analysis};
+  \node[b,right=of a] (d) {System\\design};
+  \node[b,right=of d] (i) {Development \&\\integration};
+  \node[b,right=of i] (t) {Testing \&\\validation};
+  \node[b,right=of t] (p) {Deployment};
+  \draw[arr] (r)--(a); \draw[arr] (a)--(d); \draw[arr] (d)--(i); \draw[arr] (i)--(t); \draw[arr] (t)--(p);
+  \draw[arr] (p.south) -- ++(0,-0.55) -| node[note,pos=0.25,below]{maintenance, mentor feedback and improvement} (r.south);
 \end{tikzpicture}
-\caption{Iterative workflow followed in the department.}
+\caption{Engineering workflow followed in the department.}
 \label{fig:deptflow}
 \end{figure}
 
 \section*{Tools and Technology Stack}
-The team's stack centres on Python. The MCP Python SDK is used for protocol servers and clients,
-SQLAlchemy and PostgreSQL for transactional data, pytest for testing, Git for version control, and
-locally hosted open-weight models (Mistral-7B through Ollama) for experiments that must not send data to
-external services. \ph{Add any organization-specific platforms, clouds or internal tools.}
+Table~\ref{tab:stack} lists the technologies used during the internship, the engineering concept each
+represents and where it was applied in the project \cite{postgresdocs,postgressql,pythondocs,fastmcp,mcpdocs}.
 
-\section*{Collaboration with Other Teams}
-The department works with the data-platform team, which owns schemas and data quality; with the security
-team, which reviews authentication and audit design; and with product teams, who define which questions
-and actions an assistant should support. \ph{Edit to reflect the real interfaces.}
+\begin{table}[htbp]
+\centering
+\caption{Technologies, engineering concepts and where they were applied.}
+\label{tab:stack}
+{\small
+\begin{tabularx}{\textwidth}{@{}L{3.1cm} L{3.7cm} Y@{}}
+\toprule
+\textbf{Technology} & \textbf{Engineering Concept} & \textbf{Where Applied}\\
+\midrule
+PostgreSQL 16 & Relational database management & Storing customers, accounts, transactions and audit records\\
+Primary \& foreign keys & Data integrity & Relationships between customers, accounts and transactions\\
+Python 3.13 & Backend development & Repositories, services and MCP server implementation\\
+FastMCP (MCP SDK 1.30) & MCP server development & Read server exposing banking data to AI clients\\
+MCP & AI--system integration & Standard interface between the LLM agent and the database\\
+SQL / SQLAlchemy 2, psycopg 3 & Data querying & Retrieving, filtering and summarising banking data\\
+Banking dataset, pandas & Data modelling & Synthetic 50-customer, 4{,}500-transaction database imported from Excel\\
+Ollama (Mistral-7B) & Local LLM inference & Natural-language agent that calls the MCP tools\\
+pytest, Git & Testing and version control & 59 automated tests; change history of the project\\
+\bottomrule
+\end{tabularx}}
+\end{table}
 
 \section*{Contribution of This Internship}
-The department needed a reference implementation showing how a sensitive, transactional domain can be
-exposed to an LLM safely. The internship delivered that implementation for a banking dataset: a
-read-only MCP server, a separately authenticated write MCP server, a dual-server client and an
-Ollama-based agent, together with an audit of the servers that found and fixed several defects before
-they reached production use. The remaining chapters describe this work in detail.
+The department needed a reference implementation showing how a sensitive, structured domain can be made
+available to AI systems without giving them direct database access. The internship delivered that
+implementation for banking data: a validated PostgreSQL database, a read-only MCP server built with
+FastMCP, a separately authenticated write MCP server, a dual-server client and an Ollama-based agent,
+together with an audit of the servers that found and fixed several defects. The remaining chapters
+describe this work in detail.

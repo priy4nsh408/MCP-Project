@@ -143,7 +143,7 @@ The read server (\texttt{servers/read\_server.py}) uses the high-level \texttt{F
 Python SDK. A tool is an ordinary typed Python function: FastMCP reads the type hints to build the
 JSON input schema, uses the docstring as the description, and wraps the return value both as text
 content and as \texttt{structuredContent}. This keeps eight tools short and readable. The cost is less
-control over error formatting, which we restore with a small decorator.
+control over error formatting, which is restored with a small decorator.
 
 \subsection{Tools Exposed}
 Table~\ref{tab:readtools} lists the eight tools. All of them are annotated as read-only
@@ -581,30 +581,6 @@ about 120\,ms per call; this cost is intentional, since it is what makes stolen 
 crack.
 
 % =====================================================================
-\section{Tools Used}
-\begin{table}[htbp]
-\centering
-\caption{Tools used and their purpose.}
-\label{tab:tools}
-{\small
-\begin{tabularx}{\textwidth}{@{}L{3.3cm} L{4.3cm} Y@{}}
-\toprule
-\textbf{Category} & \textbf{Tool (Version)} & \textbf{Purpose}\\
-\midrule
-Programming & Python 3.13 & All server, service and test code\\
-Protocol & MCP Python SDK 1.30 & FastMCP read server, low-level write server, stdio client\\
-Database & PostgreSQL 16; SQLite & Production store; fast in-memory tests\\
-ORM / driver & SQLAlchemy 2.x; psycopg 3 & Models, queries, transactions, row locks\\
-Data import & pandas 2.x; openpyxl 3.1 & Reading and validating the Excel workbook\\
-LLM runtime & Ollama; Mistral-7B & Local tool-calling model\\
-Testing & pytest 8 & Unit, tool-level and protocol-level tests\\
-Configuration & python-dotenv & \texttt{.env} loading, no secrets in code\\
-Version control & Git, GitHub & Branches, history, collaboration\\
-Documentation & \LaTeX{}, TikZ, pgfplots & This report and its diagrams\\
-\bottomrule
-\end{tabularx}}
-\end{table}
-
 % =====================================================================
 \section{Final Achievements}
 Table~\ref{tab:achieve} summarises the final deliverables and results.
