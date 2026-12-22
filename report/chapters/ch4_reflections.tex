@@ -11,7 +11,7 @@ consistent. Table~\ref{tab:techskills} summarises the technical competencies gai
 \centering
 \caption{Technical skills and tools acquired during the internship.}
 \label{tab:techskills}
-{\small
+{\footnotesize
 \begin{tabularx}{\textwidth}{@{}L{3.4cm} L{4.2cm} Y@{}}
 \toprule
 \textbf{Domain / Category} & \textbf{Tools / Technologies} & \textbf{Practical Application}\\
@@ -24,6 +24,7 @@ Quality engineering & pytest, fixtures, monkeypatching, benchmarking & Regressio
 Tooling & Git, Linux shell, \LaTeX{}/TikZ & Version control, database administration, documentation\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table groups the technical skills gained during the internship by domain, with the tools used and where each skill was applied in the project.\end{minipage}
 \end{table}
 
 Specific insights that I will carry forward:
@@ -42,14 +43,13 @@ Specific insights that I will carry forward:
 \end{itemize}
 
 \section{Soft Skills Acquired}
-Table~\ref{tab:softskills} lists the key non-technical skills I developed and how I applied them, and
-Figure~\ref{fig:skills} shows my self-assessed progression. 
+Table~\ref{tab:softskills} lists the key non-technical skills I developed and how I applied them. 
 
 \begin{table}[htbp]
 \centering
 \caption{Soft skills developed and their practical application.}
 \label{tab:softskills}
-{\small
+{\footnotesize
 \begin{tabularx}{\textwidth}{@{}L{3.9cm} Y@{}}
 \toprule
 \textbf{Soft Skill} & \textbf{How It Was Developed / Applied}\\
@@ -61,26 +61,10 @@ Time management and adaptability & Meeting weekly milestones while learning a ne
 Professional responsibility & Treating credentials and financial data with care, and preferring a refused request over a silently wrong one\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table lists the non-technical skills developed during the internship and gives a concrete example of how each one was applied in the project work.\end{minipage}
 \end{table}
 
-\begin{figure}[htbp]
-\centering
-\begin{tikzpicture}
-\begin{axis}[
-  ybar, width=12cm, height=3.4cm, bar width=11pt, ymin=0, ymax=5.5,
-  ylabel={\color{rvblue}\bfseries Proficiency (1--5)},
-  symbolic x coords={Python,LLM tool use,Databases,Security,Testing,Communication},
-  xtick=data, xticklabel style={font=\scriptsize}, yticklabel style={font=\scriptsize},
-  legend style={at={(0.5,1.03)},anchor=south,legend columns=2,font=\scriptsize,draw=none},
-  ymajorgrids, grid style={dashed,black!15}, axis lines*=left, enlarge x limits=0.1]
-\addplot[fill=rvbox,draw=rvblue] coordinates {(Python,3) (LLM tool use,1.5) (Databases,2.5) (Security,1.5) (Testing,2) (Communication,3)};
-\addplot[fill=rvblue,draw=rvblue] coordinates {(Python,4.5) (LLM tool use,4.3) (Databases,4.2) (Security,3.8) (Testing,4.4) (Communication,4.2)};
-\legend{Before internship, After internship}
-\end{axis}
-\end{tikzpicture}
-\caption{Self-assessed skill progression.}
-\label{fig:skills}
-\end{figure}
+
 
 \section{Challenges Faced}
 \begin{itemize}\setlength{\itemsep}{1pt}
@@ -98,16 +82,10 @@ Professional responsibility & Treating credentials and financial data with care,
 \end{itemize}
 
 \section{Future Enhancements}
-\begin{itemize}\setlength{\itemsep}{1pt}
-  \item Move from stdio to the Streamable HTTP transport with OAuth-based authorisation, so that
-        identity and role come from the caller's token rather than per-call credentials and a process
-        setting.
-  \item Store a per-admin role in \texttt{Admin\_details} and add rate limiting and lock-out after
-        repeated authentication failures.
-  \item Push aggregation for \texttt{transaction\_summary} into SQL (\texttt{GROUP BY}) to cut its
-        latency, and add keyset pagination for very large histories.
-  \item Add a human-in-the-loop approval step for writes above a configurable amount, using MCP
-        elicitation.
-  \item Evaluate several local models on a fixed set of banking prompts to measure tool-selection
-        accuracy.
+\begin{itemize}\setlength{\itemsep}{0pt}
+  \item Streamable HTTP transport with OAuth, so identity and role come from the caller's token.
+  \item Per-admin roles, rate limiting and lock-out after repeated authentication failures.
+  \item SQL-side aggregation (\texttt{GROUP BY}) for \texttt{transaction\_summary} and keyset pagination.
+  \item Human-in-the-loop approval, via MCP elicitation, for writes above a configurable amount.
+  \item Evaluation of several local models on a fixed set of banking prompts.
 \end{itemize}

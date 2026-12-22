@@ -105,6 +105,7 @@ accounts (Sheet02) & 75 & Current 25, Salary 26, Savings 24; mean balance \rupee
 transactions (Sheet3) & 4{,}500 & 1 Jan--31 Dec 2025; 3{,}471 debits (\rupee4.33 crore), 1{,}029 credits (\rupee3.87 crore); 9 categories, 5 channels (ATM, Credit Card, Debit Card, Net Banking, UPI)\\
 \bottomrule
 \end{tabularx}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table describes the three sheets of the source workbook and the PostgreSQL tables they were imported into, with row counts and the main properties of each. It confirms the scale of the data (50 customers, 75 accounts, 4{,}500 transactions) on which all tests and measurements in this chapter were run.\end{minipage}
 \end{table}
 
 \begin{figure}[htbp]
@@ -169,6 +170,7 @@ without asking the user for approval.
 \texttt{get\_customer\_summary} & \texttt{customer\_id} & Identity, account count, total balance, activity totals\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table lists the eight read-only tools, the arguments each accepts and what it returns. Together they cover lookup by customer, account and transaction, and aggregate summaries, so that an AI client can answer common banking questions without writing SQL.\end{minipage}
 \end{table}
 
 \subsection{How a Read Request Is Processed}
@@ -263,6 +265,7 @@ Closed schemas stop a model from passing, for example, an \texttt{account\_id} t
 \texttt{delete\_transaction} & transaction\_id, \texttt{confirmation="CONFIRM\_DELETE"} & admin & destructive\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table lists the three write tools, the fields each accepts, the roles allowed to call it and its MCP annotations. It shows the least-privilege design: a writer can create and update transactions, only an admin can delete, and deletion is marked as destructive.\end{minipage}
 \end{table}
 
 \subsection{How a Write Request Is Processed}
@@ -350,6 +353,7 @@ Delete & $-\,\mathrm{effect(old)}$ & Delete that credit: 110.25 $\rightarrow$ 10
 Any & Rejected if new balance $< 0$ & Debit 500 $\rightarrow$ \texttt{INSUFFICIENT\_FUNDS}\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table defines how each write operation changes the account balance, with a worked example for each. Credits add to the balance and debits subtract from it; updates apply only the difference, deletes reverse the original effect, and any change that would make the balance negative is rejected.\end{minipage}
 \end{table}
 
 The account and transaction rows are read with \texttt{SELECT \dots{} FOR UPDATE}. On PostgreSQL this
@@ -413,6 +417,7 @@ Repudiation (``I never did that'') & Audit row for every success and every post-
 Information leakage in errors & Generic auth message; database errors replaced by \texttt{DATABASE\_ERROR}; details only in stderr logs\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table maps each threat identified in the literature to the control that addresses it in this system. Every risk, from a misled model to credential theft, is handled by deterministic server code rather than by trusting the model to behave correctly.\end{minipage}
 \end{table}
 
 % =====================================================================
@@ -475,6 +480,8 @@ reproduced first, then fixed and covered by a regression test.
 14 & Read & No read-only annotations; database failures surfaced as raw exceptions & \texttt{readOnlyHint} on all tools; \texttt{DATABASE\_ERROR} code\\
 15 & Both & Validation logic duplicated in three services, with slightly different rules & Shared \texttt{services/validation.py}\\
 \end{longtable}}
+\noindent{\footnotesize\setstretch{1.0}\textit{Description:} The table records each defect found while validating the original servers, the behaviour that was observed and the fix that was applied. The most serious items, such as failed inserts on PostgreSQL and balances that never changed, were found only by testing against the production database engine.\par}
+
 
 Defect~1 is the most significant: on the production database the write server could not create a single
 transaction. It went unnoticed because SQLite assigns the next row ID from the table itself, which is a
@@ -511,6 +518,7 @@ passes when \texttt{TEST\_POSTGRES\_URL} points to a database.
 \textbf{Total} & \textbf{58} & 57 passed on SQLite; PostgreSQL test passed on PostgreSQL 16\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table lists the automated test modules, the number of tests in each and what they verify. The suite covers repositories, services, both servers, the client and the agent, and the PostgreSQL-only test checks behaviour that SQLite cannot reproduce.\end{minipage}
 \end{table}
 
 \subsection{End-to-End Validation on PostgreSQL}
@@ -527,7 +535,7 @@ Each tool was called 40 times through a live stdio session on a 4-core container
 PostgreSQL~16 server (Table~\ref{tab:latency}, Figure~\ref{fig:latency}). Latency includes JSON-RPC
 serialisation, process I/O, the database query and result conversion.
 
-\begin{table}[htbp]
+\begin{table}[!htb]
 \centering
 \caption{Measured tool latency over stdio (40 calls each).}
 \label{tab:latency}
@@ -552,13 +560,14 @@ Write & \texttt{create\_transaction}, PBKDF2-hashed admin (10 calls) & 143.4 & 2
 --- & Server start-up and \texttt{initialize} (read / write) & 813 / 682 & ---\\
 \bottomrule
 \end{tabular}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table reports the mean and 95th-percentile latency of each tool over 40 calls through the stdio transport. Read tools respond in about 5--12\,ms and writes in about 25\,ms; the slower PBKDF2 row shows the deliberate cost of secure password verification.\end{minipage}
 \end{table}
 
 \begin{figure}[htbp]
 \centering
 \begin{tikzpicture}
 \begin{axis}[
-  xbar, width=12.5cm, height=6.4cm, bar width=6pt,
+  xbar, width=12.5cm, height=4.4cm, bar width=4pt,
   xlabel={Mean latency (ms)}, xmin=0, xmax=165,
   ytick={1,...,11}, y dir=reverse, ymin=0.4, ymax=11.6,
   yticklabels={get\_account,get\_account\_summary,get\_customer\_summary,get\_customer\_accounts,get\_customer (name),get\_account\_transactions,get\_customer\_transactions,transaction\_summary,update / delete,create,create (PBKDF2 admin)},
@@ -585,7 +594,7 @@ crack.
 \section{Final Achievements}
 Table~\ref{tab:achieve} summarises the final deliverables and results.
 
-\begin{table}[htbp]
+\begin{table}[H]
 \centering
 \caption{Summary of final achievements.}
 \label{tab:achieve}
@@ -603,4 +612,5 @@ Test suite & pytest at three levels & 58 tests, all passing & Completed\\
 LLM integration & Ollama + Mistral-7B agent & Both servers in one loop & Completed\\
 \bottomrule
 \end{tabularx}}
+\par\vspace{3pt}\begin{minipage}{0.97\textwidth}\footnotesize\setstretch{1.0}\textit{Description:} The table summarises each deliverable, the approach used to build it, the metric that measures it and its status. It gives a one-page view of the project outcome: every planned component was completed or validated.\end{minipage}
 \end{table}
